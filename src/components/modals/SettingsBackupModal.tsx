@@ -1,0 +1,159 @@
+import { useRef, useState } from 'react';
+import { X, Download, Upload, Trash2, Moon, Sun } from 'lucide-react';
+import { useArchDeck } from '../../context/ArchDeckContext';
+import { validateImportedBackup } from '../../lib/storage';
+
+export function SettingsBackupModal() {
+  const { state, settingsOpen, setSettingsOpen, updateSettings, setTheme, importFullState, resetAllProgress } =
+    useArchDeck();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [status, setStatus] = useState<string | null>(null);
+
+  if (!settingsOpen) return null;
+
+  const handleExport = () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `archdeck-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setStatus('Backup exported cleanly.');
+  };
+
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const valid = validateImportedBackup(parsed);
+      if (!valid) {
+        setStatus('Invalid ArchDeck backup file.');
+      } else {
+        importFullState(valid);
+        setStatus('Backup restored!');
+      }
+    } catch {
+      setStatus('Could not parse JSON backup.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--backdrop)]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Settings and Offline Backup"
+      onClick={() => setSettingsOpen(false)}
+    >
+      <div
+        className="w-full max-w-md rounded-2xl arch-card p-5 space-y-4 anim-in"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-bold text-[var(--text-primary)]">Settings &amp; Offline Backup</h3>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(false)}
+            className="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] cursor-pointer"
+            aria-label="Close settings"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Theme */}
+        <div className="space-y-1.5">
+          <div className="text-xs font-semibold text-[var(--text-muted)]">Theme</div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setTheme('dark')}
+              className={`py-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+                state.settings.theme === 'dark'
+                  ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent-text)]'
+                  : 'bg-[var(--bg-subtle)] border-[var(--border)] text-[var(--text-secondary)]'
+              }`}
+            >
+              <Moon className="w-4 h-4" /> Dark Mode
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme('light')}
+              className={`py-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+                state.settings.theme === 'light'
+                  ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent-text)]'
+                  : 'bg-[var(--bg-subtle)] border-[var(--border)] text-[var(--text-secondary)]'
+              }`}
+            >
+              <Sun className="w-4 h-4" /> Light Mode
+            </button>
+          </div>
+        </div>
+
+        {/* Daily Finite Goal */}
+        <div className="space-y-1.5">
+          <div className="text-xs font-semibold text-[var(--text-muted)]">Daily Feed Cap</div>
+          <div className="grid grid-cols-3 gap-2">
+            {([5, 7, 10] as const).map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => updateSettings({ dailyGoal: n })}
+                className={`py-2 rounded-xl border text-xs font-bold cursor-pointer ${
+                  state.settings.dailyGoal === n
+                    ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent-text)]'
+                    : 'bg-[var(--bg-subtle)] border-[var(--border)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {n} cards/day
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Offline JSON Backup */}
+        <div className="space-y-2 pt-2 border-t border-[var(--border-subtle)]">
+          <div className="text-xs font-semibold text-[var(--text-muted)]">Local IndexedDB Backup</div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={handleExport}
+              className="py-2.5 px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] text-xs font-semibold text-[var(--text-primary)] flex items-center justify-center gap-1.5 cursor-pointer hover:border-[var(--accent)]"
+            >
+              <Download className="w-4 h-4" /> Export JSON
+            </button>
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="py-2.5 px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] text-xs font-semibold text-[var(--text-primary)] flex items-center justify-center gap-1.5 cursor-pointer hover:border-[var(--accent)]"
+            >
+              <Upload className="w-4 h-4" /> Import JSON
+            </button>
+            <input ref={fileRef} type="file" accept="application/json" hidden onChange={handleImport} />
+          </div>
+          {status && <div className="text-xs font-medium text-[var(--emerald-text)]">{status}</div>}
+        </div>
+
+        {/* Danger Zone */}
+        <div className="pt-2 border-t border-[var(--border-subtle)]">
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm('Reset all local progress, bookmarks, and SM-2 schedules?')) {
+                resetAllProgress();
+                setSettingsOpen(false);
+              }
+            }}
+            className="w-full py-2 rounded-xl border border-[var(--rose-border)] bg-[var(--rose-soft)] text-[var(--rose-text)] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" /> Reset All Progress
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

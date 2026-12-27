@@ -1,0 +1,448 @@
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type {
+  AnswerOutcome,
+  AppSettings,
+  DeepLens,
+  Level,
+  PersistedState,
+  Question,
+  TabId,
+  ThemeMode,
+  TopicProgress,
+  VocabTerm,
+} from '../types/archdeck';
+import { ALL_TOPICS, TOPIC_MAP } from '../data/content';
+import { getLocalDateKey } from '../lib/consistency';
+import {
+  applyAnswerToTopicProgress,
+  buildDailyDeck,
+  createInitialTopicProgress,
+  updateQuestionSM2,
+} from '../lib/learningEngine';
+import {
+  applyThemeToDocument,
+  defaultPersistedState,
+  loadStateFromIDB,
+  loadStateSync,
+  persistState,
+  requestPersistentStorage,
+} from '../lib/storage';
+
+interface ArchDeckContextValue {
+  state: PersistedState;
+  todayKey: string;
+  // Navigation & UI state (preserved across fold/unfold!)
+  activeTab: TabId;
+  setActiveTab: (tab: TabId) => void;
+  activeTopicId: string;
+  setActiveTopicId: (topicId: string) => void;
+  deepLens: DeepLens;
+  setDeepLens: (lens: DeepLens) => void;
+  deepSubTab: 'reader' | 'tree' | 'lexicon';
+  setDeepSubTab: (sub: 'reader' | 'tree' | 'lexicon') => void;
+  deepZen: boolean;
+  setDeepZen: (zen: boolean) => void;
+  activeBonusSlug: string | null;
+  setActiveBonusSlug: (slug: string | null) => void;
+  activeFeedIndex: number;
+  setActiveFeedIndex: (idx: number) => void;
+  pendingQuizLaunch: { mode: 'gate' | 'blitz' | 'lightning' | 'rapid' | 'contrast'; topicId?: string } | null;
+  launchQuiz: (mode: 'gate' | 'blitz' | 'lightning' | 'rapid' | 'contrast', topicId?: string) => void;
+  clearPendingQuiz: () => void;
+
+  // Sheets & Modals
+  activeVocabTerm: VocabTerm | null;
+  openVocab: (term: VocabTerm) => void;
+  closeVocab: () => void;
+  levelSheetOpen: boolean;
+  setLevelSheetOpen: (open: boolean) => void;
+  settingsOpen: boolean;
+  setSettingsOpen: (open: boolean) => void;
+
+  // Domain actions
+  toggleTheme: () => void;
+  setTheme: (theme: ThemeMode) => void;
+  completeOnboarding: (opts: { baseline: 'layman' | 'junior' | 'senior'; dailyGoal: 5 | 7 | 10; theme: ThemeMode }) => void;
+  updateSettings: (partial: Partial<AppSettings>) => void;
+  getTopicProgress: (topicId: string) => TopicProgress;
+  setTopicActiveLevel: (topicId: string, level: Level) => void;
+  toggleBookmark: (topicId: string) => void;
+  recordAnswer: (question: Question, outcome: AnswerOutcome, markFeedDone?: boolean) => { promotedTo: Level | null; streakDelta: 1 | 0 | -1 };
+  unlockBonus5Cards: () => void;
+  injectGoDeeperCard: (topicId: string, currentLevel: Level) => void;
+  openDeepDive: (topicId: string, lens?: DeepLens) => void;
+  importFullState: (next: PersistedState) => void;
+  resetAllProgress: () => void;
+}
+
+const ArchDeckContext = createContext<ArchDeckContextValue | null>(null);
+
+function readInitialUrlState(): { tab: TabId; topicId: string; lens: DeepLens } {
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const tabRaw = sp.get('tab');
+    const tab: TabId = tabRaw === 'deep' || tabRaw === 'quiz' || tabRaw === 'interview' ? tabRaw : 'feed';
+    const topicParam = sp.get('topic');
+    const topicId = topicParam && TOPIC_MAP[topicParam] ? topicParam : 'caching';
+    const lensRaw = sp.get('lens');
+    const lens: DeepLens = lensRaw === 'ste100' || lensRaw === 'levels' ? lensRaw : 'essay';
+    return { tab, topicId, lens };
+  } catch {
+    return { tab: 'feed', topicId: 'caching', lens: 'essay' };
+  }
+}
+
+export function ArchDeckProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<PersistedState>(() => loadStateSync());
+  const todayKey = getLocalDateKey();
+  const hydratedRef = useRef(false);
+
+  const initialUrl = useMemo(() => readInitialUrlState(), []);
+  const [activeTab, setActiveTab] = useState<TabId>(initialUrl.tab);
+  const [activeTopicId, setActiveTopicId] = useState<string>(initialUrl.topicId);
+  const [deepLens, setDeepLens] = useState<DeepLens>(initialUrl.lens);
+  const [deepSubTab, setDeepSubTab] = useState<'reader' | 'tree' | 'lexicon'>('reader');
+  const [deepZen, setDeepZen] = useState(false);
+  const [activeBonusSlug, setActiveBonusSlug] = useState<string | null>(null);
+  const [activeFeedIndex, setActiveFeedIndex] = useState(0);
+  const [pendingQuizLaunch, setPendingQuizLaunch] = useState<ArchDeckContextValue['pendingQuizLaunch']>(null);
+
+  const [activeVocabTerm, setActiveVocabTerm] = useState<VocabTerm | null>(null);
+  const [levelSheetOpen, setLevelSheetOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Sync theme to document root + meta theme-color
+  useEffect(() => {
+    applyThemeToDocument(state.settings.theme);
+  }, [state.settings.theme]);
+
+  // Request persistent storage & hydrate newer state from IndexedDB if available
+  useEffect(() => {
+    requestPersistentStorage();
+    void loadStateFromIDB().then((idbState) => {
+      if (idbState && !hydratedRef.current) {
+        hydratedRef.current = true;
+        setState(idbState);
+      }
+    });
+  }, []);
+
+  // Ensure today's daily session exists
+  useEffect(() => {
+    if (!state.dailySession || state.dailySession.dateKey !== todayKey) {
+      const cardIds = buildDailyDeck({
+        topics: ALL_TOPICS,
+        topicProgress: state.topicProgress,
+        questionReviews: state.questionReviews,
+        batchSize: state.settings.dailyGoal,
+        baseline: state.settings.baselineTrack,
+        todayKey,
+      });
+      setState((prev) => {
+        const next: PersistedState = {
+          ...prev,
+          dailySession: {
+            dateKey: todayKey,
+            cardIds,
+            completedIds: [],
+            bonusBatchesUnlocked: 0,
+            unlockedSummaries: [],
+          },
+        };
+        void persistState(next);
+        return next;
+      });
+      setActiveFeedIndex(0);
+    }
+  }, [todayKey, state.dailySession, state.topicProgress, state.questionReviews, state.settings.dailyGoal, state.settings.baselineTrack]);
+
+  // Sync URL query params for fold/unfold/reload resilience
+  useEffect(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      sp.set('tab', activeTab);
+      sp.set('topic', activeTopicId);
+      sp.set('lens', deepLens);
+      window.history.replaceState(null, '', `${window.location.pathname}?${sp.toString()}`);
+    } catch {
+      // ignore
+    }
+  }, [activeTab, activeTopicId, deepLens]);
+
+  const updateAndPersist = (updater: (prev: PersistedState) => PersistedState) => {
+    setState((prev) => {
+      const next = updater(prev);
+      void persistState(next);
+      return next;
+    });
+  };
+
+  const toggleTheme = () => {
+    updateAndPersist((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        theme: prev.settings.theme === 'dark' ? 'light' : 'dark',
+      },
+    }));
+  };
+
+  const setTheme = (theme: ThemeMode) => {
+    updateAndPersist((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, theme },
+    }));
+  };
+
+  const completeOnboarding: ArchDeckContextValue['completeOnboarding'] = ({ baseline, dailyGoal, theme }) => {
+    const cardIds = buildDailyDeck({
+      topics: ALL_TOPICS,
+      topicProgress: state.topicProgress,
+      questionReviews: state.questionReviews,
+      batchSize: dailyGoal,
+      baseline,
+      todayKey,
+    });
+    updateAndPersist((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        baselineTrack: baseline,
+        dailyGoal,
+        theme,
+        onboardingCompleted: true,
+      },
+      dailySession: {
+        dateKey: todayKey,
+        cardIds,
+        completedIds: [],
+        bonusBatchesUnlocked: 0,
+        unlockedSummaries: [],
+      },
+    }));
+    setActiveFeedIndex(0);
+  };
+
+  const updateSettings = (partial: Partial<AppSettings>) => {
+    updateAndPersist((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, ...partial },
+    }));
+  };
+
+  const getTopicProgress = (topicId: string): TopicProgress => {
+    return state.topicProgress[topicId] ?? createInitialTopicProgress(topicId, state.settings.baselineTrack);
+  };
+
+  const setTopicActiveLevel = (topicId: string, level: Level) => {
+    updateAndPersist((prev) => {
+      const current = prev.topicProgress[topicId] ?? createInitialTopicProgress(topicId, prev.settings.baselineTrack);
+      return {
+        ...prev,
+        topicProgress: {
+          ...prev.topicProgress,
+          [topicId]: { ...current, activeLevel: level },
+        },
+      };
+    });
+  };
+
+  const toggleBookmark = (topicId: string) => {
+    updateAndPersist((prev) => {
+      const current = prev.topicProgress[topicId] ?? createInitialTopicProgress(topicId, prev.settings.baselineTrack);
+      return {
+        ...prev,
+        topicProgress: {
+          ...prev.topicProgress,
+          [topicId]: { ...current, savedForDeepRead: !current.savedForDeepRead },
+        },
+      };
+    });
+  };
+
+  const recordAnswer: ArchDeckContextValue['recordAnswer'] = (question, outcome, markFeedDone = false) => {
+    const prevProg = state.topicProgress[question.topicId];
+    const masteryRes = applyAnswerToTopicProgress(prevProg, question, outcome, state.settings.baselineTrack);
+    const nextRev = updateQuestionSM2(state.questionReviews[question.id], question, outcome, todayKey);
+
+    updateAndPersist((prev) => {
+      const activityLog = prev.activityLog.includes(todayKey)
+        ? prev.activityLog
+        : [...prev.activityLog, todayKey];
+
+      let dailySession = prev.dailySession;
+      if (dailySession && dailySession.dateKey === todayKey) {
+        const completedIds =
+          markFeedDone && !dailySession.completedIds.includes(question.id)
+            ? [...dailySession.completedIds, question.id]
+            : dailySession.completedIds;
+        const unlockedSummaries = [...dailySession.unlockedSummaries];
+        if (masteryRes.promotedTo) {
+          const tName = TOPIC_MAP[question.topicId]?.title || question.topicId;
+          const note = `${tName} → ${masteryRes.promotedTo.toUpperCase()}`;
+          if (!unlockedSummaries.includes(note)) unlockedSummaries.push(note);
+        }
+        dailySession = { ...dailySession, completedIds, unlockedSummaries };
+      }
+
+      return {
+        ...prev,
+        topicProgress: {
+          ...prev.topicProgress,
+          [question.topicId]: masteryRes.progress,
+        },
+        questionReviews: {
+          ...prev.questionReviews,
+          [question.id]: nextRev,
+        },
+        activityLog,
+        dailySession,
+      };
+    });
+
+    return { promotedTo: masteryRes.promotedTo, streakDelta: masteryRes.streakDelta };
+  };
+
+  const unlockBonus5Cards = () => {
+    updateAndPersist((prev) => {
+      const session = prev.dailySession;
+      const existing = session?.dateKey === todayKey ? session.cardIds : [];
+      const more = buildDailyDeck({
+        topics: ALL_TOPICS,
+        topicProgress: prev.topicProgress,
+        questionReviews: prev.questionReviews,
+        batchSize: 5,
+        baseline: prev.settings.baselineTrack,
+        excludeIds: existing,
+        todayKey,
+      });
+      const nextIds = [...existing, ...more];
+      return {
+        ...prev,
+        dailySession: {
+          dateKey: todayKey,
+          cardIds: nextIds,
+          completedIds: session?.dateKey === todayKey ? session.completedIds : [],
+          bonusBatchesUnlocked: (session?.bonusBatchesUnlocked ?? 0) + 1,
+          unlockedSummaries: session?.dateKey === todayKey ? session.unlockedSummaries : [],
+        },
+      };
+    });
+    // Jump directly to first new bonus card
+    const currentLen = state.dailySession?.dateKey === todayKey ? state.dailySession.cardIds.length : 0;
+    setActiveFeedIndex(currentLen);
+  };
+
+  const injectGoDeeperCard = (topicId: string, currentLevel: Level) => {
+    const topic = TOPIC_MAP[topicId];
+    if (!topic) return;
+    const levels: Level[] = ['layman', 'intern', 'junior', 'senior', 'staff'];
+    const nextIdx = Math.min(levels.length - 1, levels.indexOf(currentLevel) + 1);
+    const targetLevel = levels[nextIdx];
+    setTopicActiveLevel(topicId, targetLevel);
+
+    const existingIds = new Set(state.dailySession?.cardIds ?? []);
+    const candidate =
+      topic.questions.find((q) => q.level === targetLevel && !existingIds.has(q.id)) ||
+      topic.questions.find((q) => q.level === targetLevel);
+    if (!candidate) return;
+
+    updateAndPersist((prev) => {
+      const session = prev.dailySession;
+      if (!session || session.dateKey !== todayKey) return prev;
+      if (session.cardIds.includes(candidate.id)) return prev;
+      const nextCardIds = [...session.cardIds];
+      const insertAt = Math.min(nextCardIds.length, activeFeedIndex + 1);
+      nextCardIds.splice(insertAt, 0, candidate.id);
+      return {
+        ...prev,
+        dailySession: { ...session, cardIds: nextCardIds },
+      };
+    });
+    setActiveFeedIndex((idx) => idx + 1);
+  };
+
+  const openDeepDive = (topicId: string, lens: DeepLens = 'essay') => {
+    setActiveBonusSlug(null);
+    setActiveTopicId(topicId);
+    setDeepLens(lens);
+    setDeepSubTab('reader');
+    setActiveTab('deep');
+  };
+
+  const launchQuiz: ArchDeckContextValue['launchQuiz'] = (mode, topicId) => {
+    if (topicId) setActiveTopicId(topicId);
+    setPendingQuizLaunch({ mode, topicId });
+    setActiveTab('quiz');
+  };
+
+  const importFullState = (next: PersistedState) => {
+    hydratedRef.current = true;
+    applyThemeToDocument(next.settings.theme);
+    void persistState(next);
+    setState(next);
+    setActiveFeedIndex(0);
+  };
+
+  const resetAllProgress = () => {
+    const fresh = defaultPersistedState();
+    fresh.settings.theme = state.settings.theme;
+    void persistState(fresh);
+    setState(fresh);
+    setActiveFeedIndex(0);
+  };
+
+  return (
+    <ArchDeckContext.Provider
+      value={{
+        state,
+        todayKey,
+        activeTab,
+        setActiveTab,
+        activeTopicId,
+        setActiveTopicId,
+        deepLens,
+        setDeepLens,
+        deepSubTab,
+        setDeepSubTab,
+        deepZen,
+        setDeepZen,
+        activeBonusSlug,
+        setActiveBonusSlug,
+        activeFeedIndex,
+        setActiveFeedIndex,
+        pendingQuizLaunch,
+        launchQuiz,
+        clearPendingQuiz: () => setPendingQuizLaunch(null),
+        activeVocabTerm,
+        openVocab: setActiveVocabTerm,
+        closeVocab: () => setActiveVocabTerm(null),
+        levelSheetOpen,
+        setLevelSheetOpen,
+        settingsOpen,
+        setSettingsOpen,
+        toggleTheme,
+        setTheme,
+        completeOnboarding,
+        updateSettings,
+        getTopicProgress,
+        setTopicActiveLevel,
+        toggleBookmark,
+        recordAnswer,
+        unlockBonus5Cards,
+        injectGoDeeperCard,
+        openDeepDive,
+        importFullState,
+        resetAllProgress,
+      }}
+    >
+      {children}
+    </ArchDeckContext.Provider>
+  );
+}
+
+export function useArchDeck(): ArchDeckContextValue {
+  const ctx = useContext(ArchDeckContext);
+  if (!ctx) throw new Error('useArchDeck must be used inside ArchDeckProvider');
+  return ctx;
+}
