@@ -264,13 +264,13 @@ export function DeepDiveView() {
   // --- SUB-TAB: READER (STRICTLY FOCUSED ON `focusLevel`) ---
   const articleBody = (
     <article className={`space-y-6 ${!showAdvancedChrome || deepZen ? 'max-w-[62ch] mx-auto py-2' : 'max-w-prose'}`}>
-      {/* Compact Topic Picker Pill -> Bottom Sheet */}
-      <div>
+      {/* Compact Topic Picker Pill -> Bottom Sheet + Module Counter */}
+      <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => setTopicPickerOpen(true)}
           aria-label={`Switch guide, currently ${topicCleanTitle}`}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text-primary)] cursor-pointer transition-colors max-w-full"
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text-primary)] cursor-pointer transition-colors min-w-0"
         >
           <span className="text-[var(--accent-text)] shrink-0">M{topic.moduleId}</span>
           <span className="truncate">{topicCleanTitle}</span>
@@ -283,6 +283,10 @@ export function DeepDiveView() {
           )}
           <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
         </button>
+
+        <span className="text-xs font-semibold text-[var(--text-muted)] tabular-nums shrink-0">
+          Card {currentModuleIdx + 1} of {currentModuleTopics.length}
+        </span>
       </div>
 
       {/* Show Essay / STE-100+ switcher ONLY at L2+ */}
@@ -380,13 +384,23 @@ export function DeepDiveView() {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => launchQuiz('gate', topic.id)}
-              className="w-full py-3.5 px-5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-base font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
-            >
-              Test me on {lv.short} <ArrowRight className="w-4 h-4" />
-            </button>
+            {currentTopicStatus.mastered ? (
+              <button
+                type="button"
+                disabled
+                className="w-full py-3.5 px-5 rounded-xl border border-[var(--emerald-border)] bg-[var(--emerald-soft)] text-[var(--emerald-text)] text-base font-bold flex items-center justify-center gap-2 cursor-default"
+              >
+                <CheckCircle2 className="w-4 h-4" /> Completed {lv.tag} Check
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => launchQuiz('gate', topic.id)}
+                className="w-full py-3.5 px-5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-base font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              >
+                Test me on {lv.short} <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
           </section>
         </div>
       )}
@@ -413,13 +427,23 @@ export function DeepDiveView() {
           </section>
           <section className="pt-4 border-t border-[var(--border-subtle)] space-y-4">
             <p className="font-editorial text-xl text-[var(--text-primary)]">“{topic.essay.oneSentenceSummary}”</p>
-            <button
-              type="button"
-              onClick={() => launchQuiz('gate', topic.id)}
-              className="w-full py-3.5 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] text-base font-bold cursor-pointer"
-            >
-              Test me on {lv.short} →
-            </button>
+            {currentTopicStatus.mastered ? (
+              <button
+                type="button"
+                disabled
+                className="w-full py-3.5 rounded-xl border border-[var(--emerald-border)] bg-[var(--emerald-soft)] text-[var(--emerald-text)] text-base font-bold flex items-center justify-center gap-2 cursor-default"
+              >
+                <CheckCircle2 className="w-4 h-4" /> Completed {lv.tag} Check
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => launchQuiz('gate', topic.id)}
+                className="w-full py-3.5 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] text-base font-bold cursor-pointer"
+              >
+                Test me on {lv.short} →
+              </button>
+            )}
           </section>
         </div>
       )}

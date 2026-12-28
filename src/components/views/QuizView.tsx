@@ -140,20 +140,42 @@ export function QuizView() {
   if (!mode) {
     const activeTopic = TOPIC_MAP[activeTopicId]?.moduleId <= ACTIVE_MAX_MODULE ? TOPIC_MAP[activeTopicId] : ALL_TOPICS[0];
     const prog = getTopicProgress(activeTopic.id).levelMastery[focusLevel];
-    const modes: Array<{ id: QuizMode; title: string; badge: string; desc: string; color: string }> = [
+    const modes: Array<{
+      id: QuizMode;
+      title: string;
+      badge: string;
+      desc: string;
+      color: string;
+      disabled?: boolean;
+      cardClass?: string;
+    }> = [
       {
         id: 'blitz',
         title: `${lv.tag} Weak-Spot Review`,
-        badge: `${dueCount} due`,
-        desc: `Replays missed or due ${lv.short} questions from Modules 1–2.`,
-        color: 'var(--amber-text)',
+        badge: dueCount > 0 ? `${dueCount} due` : 'All clear ✓',
+        desc:
+          dueCount > 0
+            ? `Focus here first — replays missed or due ${lv.short} questions.`
+            : `No missed questions due — jump into Mixed Round or Rapid Fire.`,
+        color: dueCount > 0 ? 'var(--amber-text)' : 'var(--emerald-text)',
+        disabled: dueCount === 0,
+        cardClass:
+          dueCount > 0
+            ? 'rounded-2xl border border-[var(--amber-border)] bg-[var(--amber-soft)]'
+            : 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] opacity-60 cursor-default',
       },
       {
         id: 'gate',
         title: `${activeTopic.title.split('(')[0].trim()} Check`,
-        badge: `${prog.streakCount}/3`,
-        desc: `Hit 3 ${lv.tag} questions in a row to master this topic.`,
-        color: 'var(--emerald-text)',
+        badge: prog.mastered ? '✓ Done' : `${prog.streakCount}/3`,
+        desc: prog.mastered
+          ? `Already mastered at ${lv.short} — try Mixed Round or Rapid Fire to stay sharp.`
+          : `Hit 3 ${lv.tag} questions in a row to master this topic.`,
+        color: prog.mastered ? 'var(--emerald-text)' : 'var(--text-primary)',
+        disabled: prog.mastered,
+        cardClass: prog.mastered
+          ? 'rounded-2xl border border-[var(--emerald-border)] bg-[var(--emerald-soft)] cursor-default'
+          : undefined,
       },
       {
         id: 'lightning',
@@ -189,8 +211,11 @@ export function QuizView() {
               <button
                 key={m.id}
                 type="button"
-                onClick={() => startMode(m.id)}
-                className="arch-card text-left rounded-2xl p-4 hover:border-[var(--accent)] cursor-pointer transition-colors space-y-2"
+                disabled={m.disabled}
+                onClick={() => !m.disabled && startMode(m.id)}
+                className={`text-left p-4 transition-colors space-y-2 ${
+                  m.cardClass ?? 'arch-card rounded-2xl hover:border-[var(--accent)] cursor-pointer'
+                }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-base font-bold text-[var(--text-primary)]">{m.title}</span>

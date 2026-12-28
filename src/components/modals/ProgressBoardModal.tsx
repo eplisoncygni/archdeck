@@ -242,16 +242,26 @@ export function ProgressBoardModal() {
                             </span>
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setProgressOpen(false);
-                              launchQuiz('gate', t.id);
-                            }}
-                            className="shrink-0 px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-text)] cursor-pointer transition-colors"
-                          >
-                            Quiz
-                          </button>
+                          {st.mastered ? (
+                            <button
+                              type="button"
+                              disabled
+                              className="shrink-0 px-2.5 py-1 rounded-lg border border-[var(--emerald-border)] bg-[var(--emerald-soft)] text-xs font-semibold text-[var(--emerald-text)] cursor-default"
+                            >
+                              Done
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setProgressOpen(false);
+                                launchQuiz('gate', t.id);
+                              }}
+                              className="shrink-0 px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-text)] cursor-pointer transition-colors"
+                            >
+                              Quiz
+                            </button>
+                          )}
                         </div>
                       );
                     })}
