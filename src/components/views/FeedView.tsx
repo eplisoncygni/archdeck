@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, HelpCircle, Sparkles, X, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2, ChevronDown, Circle, HelpCircle, Sparkles, X, Zap } from 'lucide-react';
 import { ACTIVE_MAX_MODULE, useArchDeck } from '../../context/ArchDeckContext';
 import { ALL_TOPICS, QUESTION_MAP, TOPIC_MAP } from '../../data/content';
 import { LEVEL_LABELS, type AnswerOutcome } from '../../types/archdeck';
@@ -14,6 +14,7 @@ export function FeedView() {
     focusLevel,
     feedModuleFilter,
     setFeedModuleFilter,
+    jumpToFeedTopic,
     activeFeedIndex,
     setActiveFeedIndex,
     setActiveTopicId,
@@ -47,124 +48,6 @@ export function FeedView() {
   const selectedTotal = selectedModule ? selectedModule.topics.length : activeTopics.length;
   const selectedLabel = selectedModule ? selectedModule.shortTitle : 'All Modules';
 
-  const renderModulePickerBar = (showCardCounter: boolean, totalCards: number, maxWidthClass: string) => (
-    <div className="shrink-0 px-4 sm:px-6 pt-3 pb-2">
-      <div className={`${maxWidthClass} mx-auto flex items-center justify-between gap-2`}>
-        <button
-          type="button"
-          onClick={() => setModulePickerOpen(true)}
-          aria-label={`Filter Feed module, currently ${selectedLabel}`}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text-primary)] cursor-pointer transition-colors min-w-0"
-        >
-          {selectedModule && (
-            <span className="text-[var(--accent-text)] shrink-0">M{selectedModule.id}</span>
-          )}
-          <span className="truncate">
-            {selectedModule ? selectedModule.shortTitle.replace(/^\d+\.\s*/, '') : 'All Modules'}
-          </span>
-          <span className="text-[var(--text-muted)] tabular-nums shrink-0">
-            {selectedMastered}/{selectedTotal}
-          </span>
-          <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
-        </button>
-
-        {showCardCounter && totalCards > 0 && (
-          <span className="text-xs font-semibold text-[var(--text-muted)] tabular-nums shrink-0">
-            Card {activeFeedIndex + 1} of {totalCards}
-          </span>
-        )}
-      </div>
-    </div>
-  );
-
-  const modulePickerSheet = modulePickerOpen ? (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-[var(--backdrop)]"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Choose Feed Module"
-      onClick={() => setModulePickerOpen(false)}
-    >
-      <div
-        className="w-full max-w-md max-h-[82dvh] overflow-y-auto arch-scroll rounded-t-2xl sm:rounded-2xl border-t border-x sm:border border-[var(--border)] bg-[var(--bg-card)] p-5 space-y-4 safe-pb anim-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="w-10 h-1 rounded-full bg-[var(--border)] mx-auto -mt-1 sm:hidden" />
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <h3 className="text-base font-bold text-[var(--text-primary)]">Focus Module</h3>
-            <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              Choose which module feeds your daily cards at {LEVEL_LABELS[focusLevel].short}.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setModulePickerOpen(false)}
-            className="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] cursor-pointer"
-            aria-label="Close module picker"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="space-y-2">
-          {[
-            {
-              id: null as number | null,
-              title: 'All Modules (Breadth-First)',
-              subtitle: `Mixes across all ${activeModules.length} active modules`,
-              done: masteredAll,
-              total: activeTopics.length,
-            },
-            ...activeModules.map((m) => ({
-              id: m.id as number | null,
-              title: m.title,
-              subtitle: `${m.topics.length} topics at ${LEVEL_LABELS[focusLevel].tag}`,
-              done: m.topics.filter((t) => getTopicProgress(t.id).levelMastery[focusLevel].mastered).length,
-              total: m.topics.length,
-            })),
-          ].map((opt) => {
-            const isActive = (feedModuleFilter ?? null) === opt.id;
-            const pct = opt.total ? Math.round((opt.done / opt.total) * 100) : 0;
-            return (
-              <button
-                key={opt.id ?? 'all'}
-                type="button"
-                onClick={() => {
-                  setFeedModuleFilter(opt.id);
-                  setModulePickerOpen(false);
-                }}
-                className={`w-full text-left p-3.5 rounded-xl border cursor-pointer transition-colors space-y-2 ${
-                  isActive
-                    ? 'bg-[var(--accent-soft)] border-[var(--accent)]'
-                    : 'bg-[var(--bg-subtle)] border-[var(--border)] hover:border-[var(--accent)]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-[var(--text-primary)] truncate">
-                      {opt.title}
-                    </div>
-                    <div className="text-xs text-[var(--text-muted)] mt-0.5">{opt.subtitle}</div>
-                  </div>
-                  <span className="text-xs font-bold tabular-nums text-[var(--text-secondary)] shrink-0">
-                    {opt.done}/{opt.total}
-                  </span>
-                </div>
-                <div className="h-1.5 w-full rounded-full bg-[var(--bg-card)] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  ) : null;
-
   const session = state.dailySession;
   const cardIds = session?.cardIds ?? [];
   const completedSet = new Set(session?.completedIds ?? []);
@@ -173,6 +56,163 @@ export function FeedView() {
   // Strict level isolation safety check
   const question = rawQuestion && rawQuestion.level === focusLevel ? rawQuestion : undefined;
   const topic = question ? TOPIC_MAP[question.topicId] : undefined;
+
+  const currentModuleTopics = useMemo(
+    () => (topic ? activeTopics.filter((t) => t.moduleId === topic.moduleId) : []),
+    [activeTopics, topic]
+  );
+  const currentModuleIdx = topic ? Math.max(0, currentModuleTopics.findIndex((t) => t.id === topic.id)) : 0;
+
+  const renderTopicPickerBar = (maxWidthClass: string) => {
+    const activeTopicStatus = topic ? getTopicProgress(topic.id).levelMastery[focusLevel] : null;
+    const topicClean = topic ? topic.title.split('(')[0].trim() : null;
+
+    return (
+      <div className="shrink-0 px-4 sm:px-6 pt-3 pb-2">
+        <div className={`${maxWidthClass} mx-auto flex items-center justify-between gap-2`}>
+          <button
+            type="button"
+            onClick={() => setModulePickerOpen(true)}
+            aria-label={topicClean ? `Switch topic, currently ${topicClean}` : `Filter Feed module, currently ${selectedLabel}`}
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text-primary)] cursor-pointer transition-colors min-w-0"
+          >
+            {topic && topicClean && activeTopicStatus ? (
+              <>
+                <span className="text-[var(--accent-text)] shrink-0">M{topic.moduleId}</span>
+                <span className="truncate">{topicClean}</span>
+                {activeTopicStatus.mastered ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[var(--emerald-text)] shrink-0" />
+                ) : (
+                  <span className="text-[var(--text-muted)] tabular-nums shrink-0">
+                    {activeTopicStatus.streakCount}/3
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                {selectedModule && (
+                  <span className="text-[var(--accent-text)] shrink-0">M{selectedModule.id}</span>
+                )}
+                <span className="truncate">
+                  {selectedModule ? selectedModule.shortTitle.replace(/^\d+\.\s*/, '') : 'All Modules'}
+                </span>
+                <span className="text-[var(--text-muted)] tabular-nums shrink-0">
+                  {selectedMastered}/{selectedTotal}
+                </span>
+              </>
+            )}
+            <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+          </button>
+
+          {topic && currentModuleTopics.length > 0 && (
+            <span className="text-xs font-semibold text-[var(--text-muted)] tabular-nums shrink-0">
+              Card {currentModuleIdx + 1} of {currentModuleTopics.length}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const modulePickerSheet = modulePickerOpen ? (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-[var(--backdrop)]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Choose Feed Topic"
+      onClick={() => setModulePickerOpen(false)}
+    >
+      <div
+        className="w-full max-w-lg max-h-[82dvh] overflow-y-auto arch-scroll rounded-t-2xl sm:rounded-2xl border-t border-x sm:border border-[var(--border)] bg-[var(--bg-card)] p-5 space-y-4 safe-pb anim-in"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="w-10 h-1 rounded-full bg-[var(--border)] mx-auto -mt-1 sm:hidden" />
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="text-base font-bold text-[var(--text-primary)]">Choose a Card</h3>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">
+              Strictly at {LEVEL_LABELS[focusLevel].short} across all {ACTIVE_MAX_MODULE} modules.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setModulePickerOpen(false)}
+            className="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] cursor-pointer"
+            aria-label="Close topic picker"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setFeedModuleFilter(null);
+            setModulePickerOpen(false);
+          }}
+          className={`w-full text-left px-3.5 py-2.5 rounded-xl border cursor-pointer transition-colors flex items-center justify-between gap-3 ${
+            feedModuleFilter === null
+              ? 'bg-[var(--accent-soft)] border-[var(--accent)]'
+              : 'bg-[var(--bg-subtle)] border-[var(--border)] hover:border-[var(--accent)]'
+          }`}
+        >
+          <span className="text-sm font-bold text-[var(--text-primary)]">All Modules (Breadth-First)</span>
+          <span className="text-xs font-bold tabular-nums text-[var(--text-muted)] shrink-0">
+            {masteredAll}/{activeTopics.length}
+          </span>
+        </button>
+
+        <div className="space-y-4">
+          {activeModules.map((mod) => (
+            <div key={mod.id} className="space-y-1.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] px-1">
+                {mod.title}
+              </div>
+              <div className="space-y-1.5">
+                {mod.topics.map((t) => {
+                  const st = getTopicProgress(t.id).levelMastery[focusLevel];
+                  const isActive = topic?.id === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        jumpToFeedTopic(t.id);
+                        setModulePickerOpen(false);
+                      }}
+                      className={`w-full text-left px-3.5 py-2.5 rounded-xl border cursor-pointer transition-colors flex items-center justify-between gap-3 ${
+                        isActive
+                          ? 'bg-[var(--accent-soft)] border-[var(--accent)]'
+                          : 'bg-[var(--bg-subtle)] border-[var(--border-subtle)] hover:border-[var(--accent)]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        {st.mastered ? (
+                          <CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--emerald-text)]" />
+                        ) : st.streakCount > 0 ? (
+                          <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-[var(--bg-card)] text-[var(--accent-text)] text-xs font-bold tabular-nums leading-none">
+                            {st.streakCount}/3
+                          </span>
+                        ) : (
+                          <Circle className="w-4 h-4 shrink-0 text-[var(--text-muted)] opacity-50" />
+                        )}
+                        <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                          {t.title.split('(')[0].trim()}
+                        </span>
+                      </span>
+                      {isActive && (
+                        <span className="text-xs font-bold text-[var(--accent-text)] shrink-0">Current</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  ) : null;
 
   const isLayman = focusLevel === 'layman';
   const isIntern = focusLevel === 'intern';
@@ -217,7 +257,7 @@ export function FeedView() {
 
     return (
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {renderModulePickerBar(false, cardIds.length, 'max-w-[60ch]')}
+        {renderTopicPickerBar('max-w-[60ch]')}
         <div className="flex-1 min-h-0 overflow-y-auto arch-scroll px-4 py-8 flex items-center justify-center">
           <div className="w-full max-w-md arch-card rounded-2xl p-6 text-center space-y-5 anim-in">
             <div className="w-12 h-12 rounded-2xl bg-[var(--emerald-soft)] border border-[var(--emerald-border)] text-[var(--emerald-text)] mx-auto flex items-center justify-center">
@@ -407,11 +447,11 @@ export function FeedView() {
     const isCorrect = selectedOpt === question.correctIndex;
     const internTerms = isIntern ? topic.vocab.slice(0, 3) : [];
 
-    const progressPct = Math.min(100, Math.round(((activeFeedIndex + 1) / Math.max(1, cardIds.length)) * 100));
+    const progressPct = Math.min(100, Math.round(((currentModuleIdx + 1) / Math.max(1, currentModuleTopics.length)) * 100));
 
     return (
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {renderModulePickerBar(true, cardIds.length, 'max-w-[60ch]')}
+        {renderTopicPickerBar('max-w-[60ch]')}
         <div className="shrink-0 h-0.5 w-full bg-[var(--border-subtle)]" aria-hidden="true">
           <div
             className="h-full bg-[var(--accent)] transition-all duration-300"
@@ -898,11 +938,11 @@ export function FeedView() {
     );
   }
 
-  const fullProgressPct = Math.min(100, Math.round(((activeFeedIndex + 1) / Math.max(1, cardIds.length)) * 100));
+  const fullProgressPct = Math.min(100, Math.round(((currentModuleIdx + 1) / Math.max(1, currentModuleTopics.length)) * 100));
 
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-      {renderModulePickerBar(true, cardIds.length, 'max-w-5xl')}
+      {renderTopicPickerBar('max-w-5xl')}
       <div className="shrink-0 h-0.5 w-full bg-[var(--border-subtle)]" aria-hidden="true">
         <div
           className="h-full bg-[var(--accent)] transition-all duration-300"

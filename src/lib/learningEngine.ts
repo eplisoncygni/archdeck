@@ -248,8 +248,9 @@ export function buildDailyDeck(params: {
   // Exclude remaining overdue items during forward-progress sweep so review cap is strictly respected
   const isEligibleForward = (q: Question) => q.level === focusLevel && !excluded.has(q.id) && !dueIdSet.has(q.id);
 
-  // 2. Breadth-first topic ordering strictly at focusLevel:
-  //    unmastered primitives -> unmastered bosses -> mastered topics
+  // 2. Topic ordering strictly at focusLevel:
+  //    - Single-module focus (onlyModuleId): preserve natural module topic order so Card 1..N matches Deep Dive!
+  //    - All modules (breadth-first): unmastered primitives -> unmastered bosses -> mastered topics
   const candidates = scopedTopics.map((t) => {
     const prog = topicProgress[t.id];
     const lvlState = prog?.levelMastery[focusLevel];
@@ -260,14 +261,16 @@ export function buildDailyDeck(params: {
     return { topic: t, masteredHere, streakHere, isBoss, hasWave1 };
   });
 
-  candidates.sort((a, b) => {
-    if (a.masteredHere !== b.masteredHere) return a.masteredHere ? 1 : -1;
-    if (a.isBoss !== b.isBoss) return a.isBoss ? 1 : -1;
-    // Slight preference for topics already started at this level (momentum) then module order
-    if (a.streakHere !== b.streakHere) return b.streakHere - a.streakHere;
-    if (a.hasWave1 !== b.hasWave1) return a.hasWave1 ? -1 : 1;
-    return a.topic.moduleId - b.topic.moduleId;
-  });
+  if (!onlyModuleId) {
+    candidates.sort((a, b) => {
+      if (a.masteredHere !== b.masteredHere) return a.masteredHere ? 1 : -1;
+      if (a.isBoss !== b.isBoss) return a.isBoss ? 1 : -1;
+      // Slight preference for topics already started at this level (momentum) then module order
+      if (a.streakHere !== b.streakHere) return b.streakHere - a.streakHere;
+      if (a.hasWave1 !== b.hasWave1) return a.hasWave1 ? -1 : 1;
+      return a.topic.moduleId - b.topic.moduleId;
+    });
+  }
 
   const preferredAngles: QuestionAngle[] = ['problem', 'flow', 'failure'];
 

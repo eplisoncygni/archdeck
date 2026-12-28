@@ -11,7 +11,7 @@ import type {
   TopicProgress,
   VocabTerm,
 } from '../types/archdeck';
-import { ALL_TOPICS, TOPIC_MAP } from '../data/content';
+import { ALL_TOPICS, QUESTION_MAP, TOPIC_MAP } from '../data/content';
 import { getLocalDateKey } from '../lib/consistency';
 import {
   applyAnswerToTopicProgress,
@@ -51,11 +51,22 @@ function getFeedBatchSize(moduleFilter: number | null): number {
   return 7;
 }
 
-function getResumeFeedIndex(session: PersistedState['dailySession']): number {
+function getResumeFeedIndex(
+  session: PersistedState['dailySession'],
+  topicProgress: PersistedState['topicProgress'],
+  focusLevel: Level
+): number {
   if (!session || !session.cardIds.length) return 0;
   const done = new Set(session.completedIds || []);
-  const firstPending = session.cardIds.findIndex((id) => !done.has(id));
-  return firstPending === -1 ? session.cardIds.length : firstPending;
+  const firstPending = session.cardIds.findIndex((id) => {
+    if (done.has(id)) return false;
+    const q = QUESTION_MAP[id];
+    if (q && topicProgress[q.topicId]?.levelMastery[focusLevel]?.mastered) return false;
+    return true;
+  });
+  if (firstPending !== -1) return firstPending;
+  const firstUncompleted = session.cardIds.findIndex((id) => !done.has(id));
+  return firstUncompleted === -1 ? session.cardIds.length : firstUncompleted;
 }
 
 interface ArchDeckContextValue {
@@ -65,6 +76,7 @@ interface ArchDeckContextValue {
   setFocusLevel: (level: Level) => void;
   feedModuleFilter: number | null;
   setFeedModuleFilter: (moduleId: number | null) => void;
+  jumpToFeedTopic: (topicId: string) => void;
   // Navigation & UI state (preserved across fold/unfold!)
   activeTab: TabId;
   setActiveTab: (tab: TabId) => void;
@@ -150,7 +162,9 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
   const [deepSubTab, setDeepSubTab] = useState<'reader' | 'tree' | 'lexicon'>('reader');
   const [deepZen, setDeepZen] = useState(false);
   const [activeBonusSlug, setActiveBonusSlug] = useState<string | null>(null);
-  const [activeFeedIndex, setActiveFeedIndex] = useState(() => getResumeFeedIndex(state.dailySession));
+  const [activeFeedIndex, setActiveFeedIndex] = useState(() =>
+    getResumeFeedIndex(state.dailySession, state.topicProgress, focusLevel)
+  );
   const [pendingQuizLaunch, setPendingQuizLaunch] = useState<ArchDeckContextValue['pendingQuizLaunch']>(null);
 
   const [activeVocabTerm, setActiveVocabTerm] = useState<VocabTerm | null>(null);
@@ -179,7 +193,9 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
       if (idbState && !hydratedRef.current) {
         hydratedRef.current = true;
         setState(idbState);
-        setActiveFeedIndex(getResumeFeedIndex(idbState.dailySession));
+        setActiveFeedIndex(
+          getResumeFeedIndex(idbState.dailySession, idbState.topicProgress, idbState.settings.focusLevel || 'layman')
+        );
       }
     });
   }, []);
@@ -341,7 +357,9 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         pulled.updatedAt || 0
       );
       setState(merged);
-      setActiveFeedIndex(getResumeFeedIndex(merged.dailySession));
+      setActiveFeedIndex(
+        getResumeFeedIndex(merged.dailySession, merged.topicProgress, merged.settings.focusLevel || 'layman')
+      );
       void persistState(merged);
     }
 
@@ -510,6 +528,40 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
       };
     });
     setActiveFeedIndex(0);
+  };
+
+  const jumpToFeedTopic = (topicId: string) => {
+    const target = TOPIC_MAP[topicId];
+    if (!target) return;
+    const modTopics = ALL_TOPICS.filter((t) => t.moduleId === target.moduleId);
+    const topicIdx = Math.max(0, modTopics.findIndex((t) => t.id === target.id));
+    const cardIds = modTopics
+      .map((t) => {
+        const pool = t.questions.filter((q) => q.level === focusLevel);
+        const unseen = pool.find((q) => !state.questionReviews[q.id]);
+        return (unseen || pool[0])?.id;
+      })
+      .filter((id): id is string => Boolean(id));
+
+    updateAndPersist((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        feedModuleFilter: target.moduleId,
+      },
+      dailySession: {
+        dateKey: todayKey,
+        focusLevel,
+        pilotVersion: PILOT_VERSION,
+        feedModuleFilter: target.moduleId,
+        cardIds,
+        completedIds: [],
+        bonusBatchesUnlocked: 0,
+        unlockedSummaries: [],
+      },
+    }));
+    setActiveTopicId(target.id);
+    setActiveFeedIndex(Math.min(topicIdx, Math.max(0, cardIds.length - 1)));
   };
 
   const completeOnboarding: ArchDeckContextValue['completeOnboarding'] = ({ focusLevel: chosen, theme }) => {
@@ -718,6 +770,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         setFocusLevel,
         feedModuleFilter,
         setFeedModuleFilter,
+        jumpToFeedTopic,
         activeTab,
         setActiveTab,
         activeTopicId,
