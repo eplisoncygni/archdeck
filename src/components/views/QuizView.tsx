@@ -138,8 +138,15 @@ export function QuizView() {
 
   // --- HUB ---
   if (!mode) {
-    const activeTopic = TOPIC_MAP[activeTopicId]?.moduleId <= ACTIVE_MAX_MODULE ? TOPIC_MAP[activeTopicId] : ALL_TOPICS[0];
-    const prog = getTopicProgress(activeTopic.id).levelMastery[focusLevel];
+    const activeTopics = ALL_TOPICS.filter((t) => t.moduleId <= ACTIVE_MAX_MODULE);
+    const activeTopic =
+      TOPIC_MAP[activeTopicId]?.moduleId <= ACTIVE_MAX_MODULE ? TOPIC_MAP[activeTopicId] : activeTopics[0];
+    const activeProg = getTopicProgress(activeTopic.id).levelMastery[focusLevel];
+    const nextUnmastered = activeTopics.find((t) => !getTopicProgress(t.id).levelMastery[focusLevel].mastered);
+    const gateTopic = !activeProg.mastered ? activeTopic : nextUnmastered ?? activeTopic;
+    const prog = getTopicProgress(gateTopic.id).levelMastery[focusLevel];
+    const allTopicsMastered = !nextUnmastered && activeTopics.length > 0;
+
     const modes: Array<{
       id: QuizMode;
       title: string;
@@ -148,6 +155,7 @@ export function QuizView() {
       color: string;
       disabled?: boolean;
       cardClass?: string;
+      topicOverride?: string;
     }> = [
       {
         id: 'blitz',
@@ -166,14 +174,17 @@ export function QuizView() {
       },
       {
         id: 'gate',
-        title: `${activeTopic.title.split('(')[0].trim()} Check`,
-        badge: prog.mastered ? '✓ Done' : `${prog.streakCount}/3`,
-        desc: prog.mastered
-          ? `Already mastered at ${lv.short} — try Mixed Round or Rapid Fire to stay sharp.`
+        title: allTopicsMastered
+          ? `All ${activeTopics.length} Mastered`
+          : `${gateTopic.title.split('(')[0].trim()} Check`,
+        badge: allTopicsMastered ? '✓ Done' : `${prog.streakCount}/3`,
+        desc: allTopicsMastered
+          ? `Every topic mastered at ${lv.short} — try Mixed Round or Rapid Fire to stay sharp.`
           : `Hit 3 ${lv.tag} questions in a row to master this topic.`,
-        color: prog.mastered ? 'var(--emerald-text)' : 'var(--text-primary)',
-        disabled: prog.mastered,
-        cardClass: prog.mastered
+        color: allTopicsMastered ? 'var(--emerald-text)' : 'var(--text-primary)',
+        disabled: allTopicsMastered,
+        topicOverride: gateTopic.id,
+        cardClass: allTopicsMastered
           ? 'rounded-2xl border border-[var(--emerald-border)] bg-[var(--emerald-soft)] cursor-default'
           : undefined,
       },
@@ -181,7 +192,7 @@ export function QuizView() {
         id: 'lightning',
         title: `Mixed ${lv.tag} Round`,
         badge: `${Math.min(8, levelPool.length)} Qs`,
-        desc: `Randomizes across all 11 topics in Modules 1–2 at ${lv.short} only.`,
+        desc: `Randomizes across all ${activeTopics.length} topics in Modules 1–${ACTIVE_MAX_MODULE} at ${lv.short} only.`,
         color: 'var(--accent-text)',
       },
       {
@@ -198,7 +209,7 @@ export function QuizView() {
         <div className="max-w-3xl mx-auto space-y-5">
           <div>
             <div className="text-xs font-bold uppercase tracking-wider" style={{ color: lv.colorVar }}>
-              Showing {lv.short} Only · Modules 1–2 Pilot
+              Showing {lv.short} Only · Modules 1–{ACTIVE_MAX_MODULE} Pilot
             </div>
             <h1 className="text-2xl font-bold text-[var(--text-primary)] mt-1">Practice Quiz</h1>
             <p className="text-base text-[var(--text-muted)] mt-1">
@@ -212,7 +223,7 @@ export function QuizView() {
                 key={m.id}
                 type="button"
                 disabled={m.disabled}
-                onClick={() => !m.disabled && startMode(m.id)}
+                onClick={() => !m.disabled && startMode(m.id, m.topicOverride)}
                 className={`text-left p-4 transition-colors space-y-2 ${
                   m.cardClass ?? 'arch-card rounded-2xl hover:border-[var(--accent)] cursor-pointer'
                 }`}

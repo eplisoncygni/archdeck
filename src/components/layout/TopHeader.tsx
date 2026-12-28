@@ -1,24 +1,20 @@
-import { BarChart3, Bookmark, Moon, Settings, Sun } from 'lucide-react';
+import { BarChart3, Moon, Settings, Sun } from 'lucide-react';
 import { ACTIVE_MAX_MODULE, useArchDeck } from '../../context/ArchDeckContext';
 import { LEVEL_LABELS } from '../../types/archdeck';
-import { ALL_TOPICS, TOPIC_MAP } from '../../data/content';
+import { ALL_TOPICS } from '../../data/content';
 
 export function TopHeader() {
   const {
     state,
     focusLevel,
-    activeTopicId,
     getTopicProgress,
     setProgressOpen,
-    toggleBookmark,
     toggleTheme,
     setSettingsOpen,
   } = useArchDeck();
 
   const activeTopics = ALL_TOPICS.filter((t) => t.moduleId <= ACTIVE_MAX_MODULE);
   const masteredTotal = activeTopics.filter((t) => getTopicProgress(t.id).levelMastery[focusLevel].mastered).length;
-  const topic = TOPIC_MAP[activeTopicId] || ALL_TOPICS[0];
-  const progress = getTopicProgress(topic.id);
   const lv = LEVEL_LABELS[focusLevel];
 
   return (
@@ -36,7 +32,7 @@ export function TopHeader() {
           </span>
         </div>
 
-        {/* Right: Progress Board + Feed counter + utility controls */}
+        {/* Right: Progress Board + Theme + Settings */}
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
@@ -46,18 +42,6 @@ export function TopHeader() {
           >
             <BarChart3 className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
             <span>{masteredTotal}/{activeTopics.length}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => toggleBookmark(topic.id)}
-            aria-label={progress.savedForDeepRead ? 'Remove bookmark' : 'Save topic'}
-            className={`p-2 rounded-lg border cursor-pointer transition-colors ${
-              progress.savedForDeepRead
-                ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-text)]'
-                : 'bg-[var(--bg-card)] border-[var(--border)] text-[var(--text-secondary)]'
-            }`}
-          >
-            <Bookmark className="w-4 h-4" fill={progress.savedForDeepRead ? 'currentColor' : 'none'} />
           </button>
           <button
             type="button"

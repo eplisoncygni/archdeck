@@ -263,7 +263,12 @@ export function FeedView() {
             </button>
             <button
               type="button"
-              onClick={() => openDeepDive(activeFeedIndex > 0 ? 'latency-vs-throughput' : 'latency-vs-throughput', 'levels')}
+              onClick={() =>
+                openDeepDive(
+                  selectedModule?.topics[0]?.id || activeTopics[0]?.id || 'latency-vs-throughput',
+                  'levels'
+                )
+              }
               className="w-full py-3 px-4 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
             >
               Browse {selectedModule ? selectedModule.shortTitle : 'Modules 1–2'} {lv.tag} Guides →
@@ -389,16 +394,24 @@ export function FeedView() {
     const isCorrect = selectedOpt === question.correctIndex;
     const internTerms = isIntern ? topic.vocab.slice(0, 3) : [];
 
+    const progressPct = Math.min(100, Math.round(((activeFeedIndex + 1) / Math.max(1, cardIds.length)) * 100));
+
     return (
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {modulePickerBar}
+        <div className="shrink-0 h-0.5 w-full bg-[var(--border-subtle)]" aria-hidden="true">
+          <div
+            className="h-full bg-[var(--accent)] transition-all duration-300"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
         <div className="flex-1 min-h-0 overflow-y-auto arch-scroll px-4 sm:px-6 py-4">
           <div className="max-w-[60ch] mx-auto min-h-full flex flex-col justify-between gap-6">
           {/* Upper Reading / Question Area */}
           <div className="space-y-5 anim-in">
             <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-muted)]">
               <span style={{ color: lv.colorVar }}>
-                {lv.short} · {cleanTitle}
+                M{topic.moduleId} · {lv.short} · {cleanTitle}
               </span>
               <span className="tabular-nums">
                 Card {activeFeedIndex + 1} of {cardIds.length}
@@ -438,6 +451,15 @@ export function FeedView() {
               </div>
             ) : (
               <div className="space-y-4">
+                {!answered && (
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" /> Read card
+                  </button>
+                )}
                 <h2 className="text-lg sm:text-xl font-bold text-[var(--text-primary)] leading-snug">
                   {question.prompt}
                 </h2>
@@ -509,7 +531,7 @@ export function FeedView() {
                   })}
                 </div>
 
-                {!answered ? (
+                {!answered && (
                   <button
                     type="button"
                     onClick={() => handleMcq('unsure')}
@@ -517,24 +539,28 @@ export function FeedView() {
                   >
                     Not sure — show me
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setActiveFeedIndex(activeFeedIndex + 1)}
-                    className="w-full py-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-base font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
-                  >
-                    {activeFeedIndex + 1 >= cardIds.length ? 'Finish Today’s Deck' : 'Next Card'}{' '}
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
                 )}
               </>
             </div>
           )}
         </div>
         </div>
-        {step === 1 && (
+        {(step === 1 || answered) && (
           <div className="shrink-0 px-4 sm:px-6 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-app)]">
-            <div className="max-w-[60ch] mx-auto">{feedStep1Bar}</div>
+            <div className="max-w-[60ch] mx-auto">
+              {step === 1 ? (
+                feedStep1Bar
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setActiveFeedIndex(activeFeedIndex + 1)}
+                  className="w-full h-12 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-base font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                >
+                  {activeFeedIndex + 1 >= cardIds.length ? 'Finish Today’s Deck' : 'Next Card'}{' '}
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
           </div>
         )}
         {modulePickerSheet}
@@ -558,7 +584,7 @@ export function FeedView() {
     <div className="space-y-4">
       <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-muted)]">
         <span style={{ color: lv.colorVar }}>
-          {lv.short} · {cleanTitle}
+          M{topic.moduleId} · {lv.short} · {cleanTitle}
         </span>
         <span className="tabular-nums">
           Card {activeFeedIndex + 1}/{cardIds.length} · {question.angle}
@@ -597,6 +623,15 @@ export function FeedView() {
 
         {step === 2 && (
           <div className="space-y-3.5">
+            {selectedOpt === null && !bnChecked && (
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Read card
+              </button>
+            )}
             <h2 className="text-base sm:text-lg font-bold text-[var(--text-primary)] leading-snug">
               <InlineVocabText text={question.prompt} />
             </h2>
@@ -860,9 +895,17 @@ export function FeedView() {
     );
   }
 
+  const fullProgressPct = Math.min(100, Math.round(((activeFeedIndex + 1) / Math.max(1, cardIds.length)) * 100));
+
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
       {modulePickerBar}
+      <div className="shrink-0 h-0.5 w-full bg-[var(--border-subtle)]" aria-hidden="true">
+        <div
+          className="h-full bg-[var(--accent)] transition-all duration-300"
+          style={{ width: `${fullProgressPct}%` }}
+        />
+      </div>
       <div className="flex-1 min-h-0 overflow-y-auto arch-scroll px-4 sm:px-6 pt-3 pb-6">
         <div className="max-w-5xl mx-auto flex flex-col gap-5 md:min-h-full md:grid md:grid-cols-2 md:gap-8 md:items-center">
           <div className="min-w-0">{contextPane}</div>
