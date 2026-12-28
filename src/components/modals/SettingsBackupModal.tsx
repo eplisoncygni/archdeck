@@ -115,6 +115,34 @@ export function SettingsBackupModal() {
           </div>
         </div>
 
+        {/* Interview Prep Tab Toggle */}
+        <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--border-subtle)]">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-[var(--text-primary)]">Interview Prep Tab</div>
+            <div className="text-xs text-[var(--text-muted)]">
+              Show FAANG Lab: Reflexes, 45m Boss Clock &amp; Napkin Math
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={state.settings.showInterviewTab}
+            aria-label="Toggle Interview Prep Tab"
+            onClick={() => updateSettings({ showInterviewTab: !state.settings.showInterviewTab })}
+            className={`relative shrink-0 w-11 h-6 rounded-full border transition-colors cursor-pointer ${
+              state.settings.showInterviewTab
+                ? 'bg-[var(--accent)] border-[var(--accent)]'
+                : 'bg-[var(--bg-subtle)] border-[var(--border)]'
+            }`}
+          >
+            <span
+              className={`block w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                state.settings.showInterviewTab ? 'translate-x-5.5' : 'translate-x-0.5'
+              }`}
+            />
+          </button>
+        </div>
+
         {/* Offline JSON Backup */}
         <div className="space-y-2 pt-2 border-t border-[var(--border-subtle)]">
           <div className="text-xs font-semibold text-[var(--text-muted)]">Local IndexedDB Backup</div>

@@ -10,15 +10,18 @@ const NAV_ITEMS: Array<{ id: TabId; label: string; Icon: typeof Layers }> = [
 ];
 
 export function BottomNav() {
-  const { activeTab, setActiveTab } = useArchDeck();
+  const { state, activeTab, setActiveTab } = useArchDeck();
+  const visibleItems = state.settings.showInterviewTab
+    ? NAV_ITEMS
+    : NAV_ITEMS.filter((item) => item.id !== 'interview');
 
   return (
     <nav
       className="shrink-0 bg-[var(--bg-subtle)] border-t border-[var(--border-subtle)] safe-pb px-2 pt-1.5 z-20"
       aria-label="Primary navigation"
     >
-      <div className="max-w-xl mx-auto grid grid-cols-4 gap-1">
-        {NAV_ITEMS.map(({ id, label, Icon }) => {
+      <div className={`max-w-xl mx-auto grid gap-1 ${state.settings.showInterviewTab ? 'grid-cols-4' : 'grid-cols-3'}`}>
+        {visibleItems.map(({ id, label, Icon }) => {
           const active = activeTab === id;
           return (
             <button

@@ -7,6 +7,7 @@ import {
   updateQuestionSM2,
 } from '../lib/learningEngine';
 import { countActiveInLast7, getLast7Days } from '../lib/consistency';
+import { defaultPersistedState } from '../lib/storage';
 import { LEVEL_ORDER } from '../types/archdeck';
 
 describe('ArchDeck Content Integrity & De-Biasing', () => {
@@ -182,5 +183,9 @@ describe('ArchDeck Learning Engine, Streak Freeze & SM-2', () => {
     const log = ['2026-12-21', '2026-12-22', '2026-12-24', '2026-12-25', '2026-12-27'];
     expect(countActiveInLast7(log, '2026-12-27')).toBe(5);
     expect(getLast7Days(log, '2026-12-27').length).toBe(7);
+  });
+
+  it('hides the Interview Prep tab by default unless enabled in settings', () => {
+    expect(defaultPersistedState().settings.showInterviewTab).toBe(false);
   });
 });

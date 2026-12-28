@@ -104,7 +104,9 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
   const hydratedRef = useRef(false);
 
   const initialUrl = useMemo(() => readInitialUrlState(), []);
-  const [activeTab, setActiveTab] = useState<TabId>(initialUrl.tab);
+  const [activeTab, setActiveTab] = useState<TabId>(
+    initialUrl.tab === 'interview' && !state.settings.showInterviewTab ? 'feed' : initialUrl.tab
+  );
   const [activeTopicId, setActiveTopicId] = useState<string>(initialUrl.topicId);
   const [deepLens, setDeepLens] = useState<DeepLens>(initialUrl.lens);
   const [deepSubTab, setDeepSubTab] = useState<'reader' | 'tree' | 'lexicon'>('reader');
@@ -171,6 +173,13 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
       setActiveFeedIndex(0);
     }
   }, [todayKey, focusLevel, state.dailySession, state.topicProgress, state.questionReviews, state.settings.dailyGoal]);
+
+  // Guard Interview tab when disabled in settings (including after import/reset)
+  useEffect(() => {
+    if (!state.settings.showInterviewTab && activeTab === 'interview') {
+      setActiveTab('feed');
+    }
+  }, [state.settings.showInterviewTab, activeTab]);
 
   // Sync URL query params for fold/unfold/reload resilience
   useEffect(() => {

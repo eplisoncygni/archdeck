@@ -11,7 +11,7 @@ import { WelcomeOnboardingModal } from './components/modals/WelcomeOnboardingMod
 import { SettingsBackupModal } from './components/modals/SettingsBackupModal';
 
 function AppShell() {
-  const { activeTab } = useArchDeck();
+  const { state, activeTab } = useArchDeck();
 
   return (
     <div className="h-[100dvh] w-full flex flex-col overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
@@ -20,7 +20,7 @@ function AppShell() {
         {activeTab === 'feed' && <FeedView />}
         {activeTab === 'deep' && <DeepDiveView />}
         {activeTab === 'quiz' && <QuizView />}
-        {activeTab === 'interview' && <InterviewView />}
+        {activeTab === 'interview' && state.settings.showInterviewTab && <InterviewView />}
       </main>
       <BottomNav />
 

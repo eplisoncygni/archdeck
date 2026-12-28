@@ -309,6 +309,7 @@ export interface AppSettings {
   baselineTrack: 'layman' | 'junior' | 'senior';
   onboardingCompleted: boolean;
   fontScale: 'normal' | 'large';
+  showInterviewTab: boolean;
 }
 
 export interface PersistedState {

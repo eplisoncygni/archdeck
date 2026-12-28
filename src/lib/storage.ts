@@ -25,6 +25,7 @@ export function defaultPersistedState(): PersistedState {
       baselineTrack: 'layman',
       onboardingCompleted: false,
       fontScale: 'normal',
+      showInterviewTab: false,
     },
     topicProgress: {},
     questionReviews: {},
