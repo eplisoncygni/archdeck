@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Flame, HelpCircle, Timer, Zap } from 'lucide-react';
 import { useArchDeck } from '../../context/ArchDeckContext';
-import { ALL_QUESTIONS, TOPIC_MAP } from '../../data/content';
+import { ALL_TOPICS, TOPIC_MAP } from '../../data/content';
 import { SIBLING_CONTRAST_DRILLS } from '../../data/interviewLab';
 import { getDueReviewQuestions } from '../../lib/learningEngine';
 import { LEVEL_LABELS, type Question } from '../../types/archdeck';
-import { InlineVocabText } from '../common/InlineVocabText';
 
 type QuizMode = 'blitz' | 'gate' | 'lightning' | 'rapid' | 'contrast';
 
@@ -13,6 +12,7 @@ export function QuizView() {
   const {
     state,
     todayKey,
+    focusLevel,
     activeTopicId,
     getTopicProgress,
     recordAnswer,
@@ -32,9 +32,21 @@ export function QuizView() {
   const [finished, setFinished] = useState(false);
   const [promotedBanner, setPromotedBanner] = useState<string | null>(null);
 
+  const lv = LEVEL_LABELS[focusLevel];
+  const isLayman = focusLevel === 'layman';
+
+  // Strictly scoped to Module 1 Pilot + focusLevel!
+  const levelPool = useMemo(
+    () =>
+      ALL_TOPICS.filter((t) => t.moduleId === 1).flatMap((t) =>
+        t.questions.filter((q) => q.level === focusLevel && q.kind !== 'tap-bottleneck')
+      ),
+    [focusLevel]
+  );
+
   const dueCount = useMemo(
-    () => getDueReviewQuestions(ALL_QUESTIONS, state.questionReviews, todayKey).length,
-    [state.questionReviews, todayKey]
+    () => getDueReviewQuestions(levelPool, state.questionReviews, todayKey).length,
+    [levelPool, state.questionReviews, todayKey]
   );
 
   const startMode = (nextMode: QuizMode, topicOverride?: string) => {
@@ -42,19 +54,17 @@ export function QuizView() {
     let questions: Question[] = [];
 
     if (nextMode === 'blitz') {
-      const due = getDueReviewQuestions(ALL_QUESTIONS, state.questionReviews, todayKey);
-      questions = due.length > 0 ? due.slice(0, 8) : ALL_QUESTIONS.filter((q) => q.kind !== 'tap-bottleneck').slice(0, 6);
+      const due = getDueReviewQuestions(levelPool, state.questionReviews, todayKey);
+      questions = due.length > 0 ? due : levelPool.slice(0, 6);
     } else if (nextMode === 'gate') {
-      const t = TOPIC_MAP[tId] || TOPIC_MAP.caching;
-      const lvl = getTopicProgress(t.id).activeLevel;
-      const atLvl = t.questions.filter((q) => q.level === lvl && q.kind !== 'tap-bottleneck');
-      const rest = t.questions.filter((q) => q.level !== lvl && q.kind !== 'tap-bottleneck');
-      questions = [...atLvl, ...rest].slice(0, 6);
+      const t = TOPIC_MAP[tId] || ALL_TOPICS[0];
+      questions = t.questions.filter((q) => q.level === focusLevel && q.kind !== 'tap-bottleneck');
+      if (!questions.length) questions = levelPool.slice(0, 3);
     } else if (nextMode === 'contrast') {
       questions = SIBLING_CONTRAST_DRILLS.map((d) => ({
         id: d.id,
         topicId: d.topicId,
-        level: 'senior',
+        level: focusLevel,
         angle: 'failure',
         kind: 'standard',
         prompt: `[${d.groupLabel}] ${d.prompt}`,
@@ -65,9 +75,7 @@ export function QuizView() {
         version: 1,
       }));
     } else {
-      // lightning & rapid randomize across standard MCQs (keep interactive & fast)
-      const pool = ALL_QUESTIONS.filter((q) => q.kind !== 'tap-bottleneck');
-      questions = [...pool].sort(() => Math.random() - 0.5).slice(0, nextMode === 'rapid' ? 20 : 8);
+      questions = [...levelPool].sort(() => Math.random() - 0.5).slice(0, nextMode === 'rapid' ? 12 : 8);
     }
 
     setMode(nextMode);
@@ -82,7 +90,6 @@ export function QuizView() {
     setPromotedBanner(null);
   };
 
-  // Honor cross-tab launches (e.g. "[ Test me on this -> ]")
   useEffect(() => {
     if (pendingQuizLaunch) {
       startMode(pendingQuizLaunch.mode, pendingQuizLaunch.topicId);
@@ -91,7 +98,11 @@ export function QuizView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingQuizLaunch]);
 
-  // 60s countdown for Rapid Fire
+  // Reset open quiz if user switches focusLevel mid-sprint
+  useEffect(() => {
+    setMode(null);
+  }, [focusLevel]);
+
   useEffect(() => {
     if (mode !== 'rapid' || finished) return;
     const t = window.setInterval(() => {
@@ -116,67 +127,59 @@ export function QuizView() {
     if (ok) setScore((s) => s + 1);
     if (opt === 'unsure') setShowLayman(true);
     const outcome = opt === 'unsure' ? 'not-sure' : ok ? 'confident-correct' : 'wrong';
-    // Only record SM-2 for real topic questions (contrast uses local sprint scoring cleanly too!)
     if (mode !== 'contrast') {
       const res = recordAnswer(current, outcome, false);
       if (res.promotedTo) {
-        setPromotedBanner(`${TOPIC_MAP[current.topicId]?.title || current.topicId} promoted to ${LEVEL_LABELS[res.promotedTo].short}!`);
+        setPromotedBanner(`${TOPIC_MAP[current.topicId]?.title.split('(')[0].trim()} — ${lv.short} mastered!`);
       }
     }
   };
 
-  const nextQ = () => {
-    if (idx + 1 >= deck.length) {
-      setFinished(true);
-      return;
-    }
-    setIdx((i) => i + 1);
-    setSelected(null);
-    setShowLayman(false);
-  };
-
   // --- HUB ---
   if (!mode) {
-    const activeTopic = TOPIC_MAP[activeTopicId];
-    const prog = activeTopic ? getTopicProgress(activeTopic.id) : null;
+    const activeTopic = TOPIC_MAP[activeTopicId]?.moduleId === 1 ? TOPIC_MAP[activeTopicId] : ALL_TOPICS[0];
+    const prog = getTopicProgress(activeTopic.id).levelMastery[focusLevel];
     const modes: Array<{ id: QuizMode; title: string; badge: string; desc: string; color: string }> = [
       {
         id: 'blitz',
-        title: 'Daily Weak-Spot Blitz',
+        title: `${lv.tag} Weak-Spot Review`,
         badge: `${dueCount} due`,
-        desc: 'Targets missed, skipped, lucky-guess freezes, and SM-2 scheduled reviews.',
+        desc: `Replays missed or due ${lv.short} questions from Module 1.`,
         color: 'var(--amber-text)',
       },
       {
         id: 'gate',
-        title: 'Level-Up Gate Quiz',
-        badge: prog ? `${LEVEL_LABELS[prog.activeLevel].tag} · ${prog.levelMastery[prog.activeLevel].streakCount}/3` : '3-in-a-row',
-        desc: `Focused sprint on ${activeTopic?.title || 'current topic'} to unlock the next rung.`,
+        title: `${activeTopic.title.split('(')[0].trim()} Check`,
+        badge: `${prog.streakCount}/3`,
+        desc: `Hit 3 ${lv.tag} questions in a row to master this topic.`,
         color: 'var(--emerald-text)',
       },
       {
         id: 'lightning',
-        title: 'Mixed-Topic Lightning',
-        badge: '8 Qs',
-        desc: 'Randomizes across primitives for interview-style context switching.',
+        title: `Mixed ${lv.tag} Round`,
+        badge: `${Math.min(8, levelPool.length)} Qs`,
+        desc: `Randomizes across all 4 Module 1 topics at ${lv.short} only.`,
         color: 'var(--accent-text)',
       },
       {
         id: 'rapid',
-        title: 'Rapid Fire (60s Sprint)',
+        title: 'Rapid Fire (60s)',
         badge: 'Timed',
-        desc: 'High-tempo intuition reps built for commutes and waiting rooms.',
+        desc: `Quick ${lv.short} reps for waiting rooms and commutes.`,
         color: 'var(--sky-text)',
       },
     ];
 
     return (
-      <div className="flex-1 min-h-0 overflow-y-auto arch-scroll px-4 sm:px-6 py-5">
-        <div className="max-w-4xl mx-auto space-y-5">
+      <div className="flex-1 min-h-0 overflow-y-auto arch-scroll px-4 sm:px-6 py-6">
+        <div className="max-w-3xl mx-auto space-y-5">
           <div>
-            <h1 className="text-xl font-bold text-[var(--text-primary)]">Retention Sprints</h1>
-            <p className="text-xs text-[var(--text-muted)] mt-1">
-              Reuses the de-biased 5-tier question pool (balanced A/B/C/D keys) across fast active-recall modes.
+            <div className="text-xs font-bold uppercase tracking-wider" style={{ color: lv.colorVar }}>
+              Showing {lv.short} Only · Module 1 Pilot
+            </div>
+            <h1 className="text-2xl font-bold text-[var(--text-primary)] mt-1">Practice Quiz</h1>
+            <p className="text-base text-[var(--text-muted)] mt-1">
+              Every sprint pulls strictly from {lv.short} questions — zero harder jargon.
             </p>
           </div>
 
@@ -189,40 +192,43 @@ export function QuizView() {
                 className="arch-card text-left rounded-2xl p-4 hover:border-[var(--accent)] cursor-pointer transition-colors space-y-2"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-[var(--text-primary)]">{m.title}</span>
+                  <span className="text-base font-bold text-[var(--text-primary)]">{m.title}</span>
                   <span
-                    className="px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums bg-[var(--bg-subtle)] border border-[var(--border-subtle)]"
+                    className="px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums bg-[var(--bg-subtle)] shrink-0"
                     style={{ color: m.color }}
                   >
                     {m.badge}
                   </span>
                 </div>
-                <p className="text-xs text-[var(--text-muted)] leading-relaxed">{m.desc}</p>
+                <p className="text-sm text-[var(--text-muted)] leading-relaxed">{m.desc}</p>
               </button>
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={() => startMode('contrast')}
-            className="w-full text-left rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)] p-4 hover:opacity-95 cursor-pointer transition-opacity space-y-1.5"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-bold text-[var(--accent-text)] flex items-center gap-1.5">
-                <Zap className="w-4 h-4" /> Sibling Vocab Contrast Drill (12 Qs)
-              </span>
-              <span className="text-xs font-semibold text-[var(--text-primary)]">Launch →</span>
-            </div>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Stampede vs. Avalanche vs. Penetration · L4 vs. L7 · Forward vs. Reverse Proxy · Lease vs. Fencing Token · Bloom vs. HyperLogLog.
-            </p>
-          </button>
+          {/* Hide Senior/Jargon Sibling Vocab Contrast at L0 */}
+          {!isLayman && (
+            <button
+              type="button"
+              onClick={() => startMode('contrast')}
+              className="w-full text-left rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)] p-4 cursor-pointer space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-base font-bold text-[var(--accent-text)] flex items-center gap-1.5">
+                  <Zap className="w-4 h-4" /> Term Contrast Drill (12 Qs)
+                </span>
+                <span className="text-xs font-semibold text-[var(--text-primary)]">Launch →</span>
+              </div>
+              <p className="text-sm text-[var(--text-secondary)]">
+                Spot the difference between easily confused engineering terms.
+              </p>
+            </button>
+          )}
         </div>
       </div>
     );
   }
 
-  // --- SUMMARY ---
+  // --- FINISHED ---
   if (finished || !current) {
     return (
       <div className="flex-1 min-h-0 overflow-y-auto arch-scroll px-4 py-6 flex items-center justify-center">
@@ -230,12 +236,12 @@ export function QuizView() {
           <div className="w-12 h-12 rounded-2xl bg-[var(--emerald-soft)] border border-[var(--emerald-border)] text-[var(--emerald-text)] mx-auto flex items-center justify-center">
             <Flame className="w-6 h-6" />
           </div>
-          <h2 className="text-xl font-bold text-[var(--text-primary)]">Sprint Complete!</h2>
-          <p className="text-sm text-[var(--text-secondary)] tabular-nums">
+          <h2 className="text-xl font-bold text-[var(--text-primary)]">All Done!</h2>
+          <p className="text-base text-[var(--text-secondary)] tabular-nums">
             Scored <strong className="text-[var(--emerald-text)]">{score}</strong> / {Math.max(1, doneCount)}
           </p>
           {promotedBanner && (
-            <div className="rounded-xl bg-[var(--emerald-soft)] border border-[var(--emerald-border)] p-3 text-xs font-bold text-[var(--emerald-text)]">
+            <div className="rounded-xl bg-[var(--emerald-soft)] border border-[var(--emerald-border)] p-3 text-sm font-bold text-[var(--emerald-text)]">
               {promotedBanner}
             </div>
           )}
@@ -243,14 +249,14 @@ export function QuizView() {
             <button
               type="button"
               onClick={() => setMode(null)}
-              className="flex-1 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] text-xs font-semibold text-[var(--text-primary)] cursor-pointer"
+              className="flex-1 py-3 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] text-sm font-semibold text-[var(--text-primary)] cursor-pointer"
             >
-              All Sprints
+              Back
             </button>
             <button
               type="button"
               onClick={() => startMode(mode)}
-              className="flex-1 py-2.5 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-bold cursor-pointer"
+              className="flex-1 py-3 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] text-sm font-bold cursor-pointer"
             >
               Run Again
             </button>
@@ -261,18 +267,19 @@ export function QuizView() {
   }
 
   const topic = TOPIC_MAP[current.topicId];
+  const answered = selected !== null;
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto arch-scroll px-3.5 sm:px-6 py-4">
-      <div className="max-w-4xl mx-auto min-h-full flex flex-col justify-between gap-4">
-        <div className="space-y-3">
+    <div className="flex-1 min-h-0 overflow-y-auto arch-scroll px-4 sm:px-6 py-5">
+      <div className="max-w-[62ch] mx-auto min-h-full flex flex-col justify-between gap-6">
+        <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setMode(null)}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-secondary)] cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5" /> Sprints
+              <ArrowLeft className="w-3.5 h-3.5" /> Back
             </button>
             <div className="flex items-center gap-2 text-xs font-bold tabular-nums">
               {mode === 'rapid' && (
@@ -287,39 +294,38 @@ export function QuizView() {
           </div>
 
           {promotedBanner && (
-            <div className="rounded-xl bg-[var(--emerald-soft)] border border-[var(--emerald-border)] p-2.5 text-xs font-bold text-[var(--emerald-text)]">
+            <div className="rounded-xl bg-[var(--emerald-soft)] border border-[var(--emerald-border)] p-3 text-sm font-bold text-[var(--emerald-text)]">
               {promotedBanner}
             </div>
           )}
 
-          <div className="arch-card rounded-2xl p-4 sm:p-5 space-y-3 anim-in">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-[var(--accent-text)] uppercase">{topic?.title || 'System Design'}</span>
-              <span className="text-[var(--text-muted)]">{LEVEL_LABELS[current.level].tag} · {current.angle}</span>
+          <div className="space-y-4 anim-in">
+            <div className="text-xs font-bold uppercase tracking-wider" style={{ color: lv.colorVar }}>
+              {lv.short} · {topic?.title.split('(')[0].trim()}
             </div>
-            <h2 className="text-sm sm:text-base font-bold text-[var(--text-primary)] leading-snug">
-              <InlineVocabText text={current.prompt} />
+            <h2 className="text-lg sm:text-xl font-bold text-[var(--text-primary)] leading-snug">
+              {current.prompt}
             </h2>
-            {selected !== null && (
+            {answered && (
               <div
-                className={`rounded-xl border p-3 text-xs leading-relaxed space-y-2 anim-in ${
+                className={`rounded-2xl border p-4 text-base leading-7 space-y-2 anim-in ${
                   selected === current.correctIndex
                     ? 'bg-[var(--emerald-soft)] border-[var(--emerald-border)]'
                     : 'bg-[var(--amber-soft)] border-[var(--amber-border)]'
                 }`}
               >
-                <div className="font-bold">
-                  {selected === current.correctIndex ? '✓ Correct!' : 'Zero-penalty miss — here is why:'}
+                <div className="text-sm font-bold text-[var(--text-primary)]">
+                  {selected === current.correctIndex ? '✓ Nice!' : 'No worries — here is why:'}
                 </div>
                 <p className="text-[var(--text-primary)]">{showLayman ? current.laymanHint : current.explanation}</p>
                 {selected !== current.correctIndex && (
                   <button
                     type="button"
                     onClick={() => setShowLayman((v) => !v)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--amber-border)] bg-[var(--bg-card)] text-[var(--amber-text)] font-semibold cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[var(--amber-text)] underline cursor-pointer"
                   >
                     <HelpCircle className="w-3.5 h-3.5" />
-                    {showLayman ? 'Show technical why' : 'Still confused? Layman analogy'}
+                    {showLayman ? 'Show plain answer' : 'Still confused? Another analogy'}
                   </button>
                 )}
               </div>
@@ -327,66 +333,66 @@ export function QuizView() {
           </div>
         </div>
 
-        {/* Bottom-Third Answer Controls */}
-        <div className="space-y-2 pb-1">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div className="space-y-2.5 pb-2">
+          <div className="space-y-2.5">
             {current.options.map((opt, oIdx) => {
-              const answered = selected !== null;
-              const isOk = oIdx === current.correctIndex;
-              const isBad = selected === oIdx && !isOk;
+              const isOk = answered && oIdx === current.correctIndex;
+              const isBad = answered && selected === oIdx && !isOk;
               return (
                 <button
                   key={oIdx}
                   type="button"
                   disabled={answered}
                   onClick={() => handlePick(oIdx)}
-                  className={`p-3 rounded-xl border text-xs sm:text-sm text-left leading-snug flex items-start gap-2 transition-colors ${
-                    answered && isOk
-                      ? 'bg-[var(--emerald-soft)] border-[var(--emerald)] text-[var(--text-primary)]'
-                      : answered && isBad
+                  className={`w-full py-3.5 px-4 rounded-xl border text-[15px] text-left leading-snug transition-colors ${
+                    isOk
+                      ? 'bg-[var(--emerald-soft)] border-[var(--emerald)] text-[var(--text-primary)] font-semibold'
+                      : isBad
                         ? 'bg-[var(--amber-soft)] border-[var(--amber)] text-[var(--text-primary)]'
                         : 'bg-[var(--bg-card)] border-[var(--border)] text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer'
                   }`}
                 >
-                  <span className="font-bold text-[var(--accent-text)] shrink-0">
-                    {String.fromCharCode(65 + oIdx)}.
-                  </span>
-                  <span>{opt}</span>
+                  {opt}
                 </button>
               );
             })}
           </div>
 
-          <div className="flex gap-2">
-            {selected === null ? (
-              <button
-                type="button"
-                onClick={() => handlePick('unsure')}
-                className="flex-1 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] text-xs font-semibold text-[var(--text-muted)] cursor-pointer"
-              >
-                Not sure — show me
-              </button>
-            ) : (
-              <>
-                {topic && (
-                  <button
-                    type="button"
-                    onClick={() => openDeepDive(topic.id, 'essay')}
-                    className="py-2.5 px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-primary)] cursor-pointer"
-                  >
-                    Read 10m →
-                  </button>
-                )}
+          {!answered ? (
+            <button
+              type="button"
+              onClick={() => handlePick('unsure')}
+              className="w-full py-2.5 rounded-xl text-sm font-semibold text-[var(--text-muted)] cursor-pointer"
+            >
+              Not sure — show me
+            </button>
+          ) : (
+            <div className="flex gap-2">
+              {topic && (
                 <button
                   type="button"
-                  onClick={nextQ}
-                  className="flex-1 py-2.5 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  onClick={() => openDeepDive(topic.id, 'levels')}
+                  className="py-3 px-4 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-sm font-semibold text-[var(--text-primary)] cursor-pointer"
                 >
-                  {idx + 1 >= deck.length ? 'Finish Sprint' : 'Next'} <ArrowRight className="w-4 h-4" />
+                  {lv.tag} Guide
                 </button>
-              </>
-            )}
-          </div>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (idx + 1 >= deck.length) setFinished(true);
+                  else {
+                    setIdx((i) => i + 1);
+                    setSelected(null);
+                    setShowLayman(false);
+                  }
+                }}
+                className="flex-1 py-3.5 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] text-base font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {idx + 1 >= deck.length ? 'Finish' : 'Next'} <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -28,9 +28,14 @@ import {
   requestPersistentStorage,
 } from '../lib/storage';
 
+export const PILOT_VERSION = 2;
+export const PILOT_MODULE_ONLY = true;
+
 interface ArchDeckContextValue {
   state: PersistedState;
   todayKey: string;
+  focusLevel: Level;
+  setFocusLevel: (level: Level) => void;
   // Navigation & UI state (preserved across fold/unfold!)
   activeTab: TabId;
   setActiveTab: (tab: TabId) => void;
@@ -62,7 +67,7 @@ interface ArchDeckContextValue {
   // Domain actions
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
-  completeOnboarding: (opts: { baseline: 'layman' | 'junior' | 'senior'; dailyGoal: 5 | 7 | 10; theme: ThemeMode }) => void;
+  completeOnboarding: (opts: { focusLevel: Level; dailyGoal: 5 | 7 | 10; theme: ThemeMode }) => void;
   updateSettings: (partial: Partial<AppSettings>) => void;
   getTopicProgress: (topicId: string) => TopicProgress;
   setTopicActiveLevel: (topicId: string, level: Level) => void;
@@ -83,18 +88,19 @@ function readInitialUrlState(): { tab: TabId; topicId: string; lens: DeepLens } 
     const tabRaw = sp.get('tab');
     const tab: TabId = tabRaw === 'deep' || tabRaw === 'quiz' || tabRaw === 'interview' ? tabRaw : 'feed';
     const topicParam = sp.get('topic');
-    const topicId = topicParam && TOPIC_MAP[topicParam] ? topicParam : 'caching';
+    const topicId = topicParam && TOPIC_MAP[topicParam] ? topicParam : 'latency-vs-throughput';
     const lensRaw = sp.get('lens');
-    const lens: DeepLens = lensRaw === 'ste100' || lensRaw === 'levels' ? lensRaw : 'essay';
+    const lens: DeepLens = lensRaw === 'ste100' || lensRaw === 'essay' ? lensRaw : 'levels';
     return { tab, topicId, lens };
   } catch {
-    return { tab: 'feed', topicId: 'caching', lens: 'essay' };
+    return { tab: 'feed', topicId: 'latency-vs-throughput', lens: 'levels' };
   }
 }
 
 export function ArchDeckProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<PersistedState>(() => loadStateSync());
   const todayKey = getLocalDateKey();
+  const focusLevel: Level = state.settings.focusLevel || 'layman';
   const hydratedRef = useRef(false);
 
   const initialUrl = useMemo(() => readInitialUrlState(), []);
@@ -127,22 +133,32 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  // Ensure today's daily session exists
+  // Ensure today's daily session strictly matches todayKey, focusLevel, and PILOT_VERSION
   useEffect(() => {
-    if (!state.dailySession || state.dailySession.dateKey !== todayKey) {
+    const s = state.dailySession;
+    const needsRebuild =
+      !s ||
+      s.dateKey !== todayKey ||
+      s.focusLevel !== focusLevel ||
+      s.pilotVersion !== PILOT_VERSION;
+
+    if (needsRebuild) {
       const cardIds = buildDailyDeck({
         topics: ALL_TOPICS,
         topicProgress: state.topicProgress,
         questionReviews: state.questionReviews,
         batchSize: state.settings.dailyGoal,
-        baseline: state.settings.baselineTrack,
+        focusLevel,
         todayKey,
+        pilotModuleOnly: PILOT_MODULE_ONLY,
       });
       setState((prev) => {
         const next: PersistedState = {
           ...prev,
           dailySession: {
             dateKey: todayKey,
+            focusLevel,
+            pilotVersion: PILOT_VERSION,
             cardIds,
             completedIds: [],
             bonusBatchesUnlocked: 0,
@@ -154,7 +170,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
       });
       setActiveFeedIndex(0);
     }
-  }, [todayKey, state.dailySession, state.topicProgress, state.questionReviews, state.settings.dailyGoal, state.settings.baselineTrack]);
+  }, [todayKey, focusLevel, state.dailySession, state.topicProgress, state.questionReviews, state.settings.dailyGoal]);
 
   // Sync URL query params for fold/unfold/reload resilience
   useEffect(() => {
@@ -194,26 +210,87 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
     }));
   };
 
-  const completeOnboarding: ArchDeckContextValue['completeOnboarding'] = ({ baseline, dailyGoal, theme }) => {
+  // Global Level Switch: strictly re-scopes Feed, Deep Dive, and Quiz immediately
+  const setFocusLevel = (newLevel: Level) => {
+    const baselineTrack: 'layman' | 'junior' | 'senior' =
+      newLevel === 'layman' || newLevel === 'intern'
+        ? 'layman'
+        : newLevel === 'junior'
+          ? 'junior'
+          : 'senior';
+
+    updateAndPersist((prev) => {
+      const session = prev.dailySession;
+      const keepDone = session?.dateKey === todayKey && session.focusLevel === newLevel ? session.completedIds : [];
+      const remainingSlots = Math.max(1, prev.settings.dailyGoal - keepDone.length);
+      const freshIds = buildDailyDeck({
+        topics: ALL_TOPICS,
+        topicProgress: prev.topicProgress,
+        questionReviews: prev.questionReviews,
+        batchSize: remainingSlots,
+        focusLevel: newLevel,
+        excludeIds: keepDone,
+        todayKey,
+        pilotModuleOnly: PILOT_MODULE_ONLY,
+      });
+
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          focusLevel: newLevel,
+          baselineTrack,
+        },
+        dailySession: {
+          dateKey: todayKey,
+          focusLevel: newLevel,
+          pilotVersion: PILOT_VERSION,
+          cardIds: [...keepDone, ...freshIds],
+          completedIds: keepDone,
+          bonusBatchesUnlocked: 0,
+          unlockedSummaries: [],
+        },
+      };
+    });
+
+    setActiveFeedIndex(0);
+    if (newLevel === 'layman' || newLevel === 'intern') {
+      setDeepLens('levels');
+    }
+  };
+
+  const completeOnboarding: ArchDeckContextValue['completeOnboarding'] = ({ focusLevel: chosen, dailyGoal, theme }) => {
+    const baselineTrack: 'layman' | 'junior' | 'senior' =
+      chosen === 'layman' || chosen === 'intern'
+        ? 'layman'
+        : chosen === 'junior'
+          ? 'junior'
+          : 'senior';
+
     const cardIds = buildDailyDeck({
       topics: ALL_TOPICS,
       topicProgress: state.topicProgress,
       questionReviews: state.questionReviews,
       batchSize: dailyGoal,
-      baseline,
+      focusLevel: chosen,
       todayKey,
+      pilotModuleOnly: PILOT_MODULE_ONLY,
     });
+
     updateAndPersist((prev) => ({
       ...prev,
       settings: {
         ...prev.settings,
-        baselineTrack: baseline,
+        focusLevel: chosen,
+        baselineTrack,
         dailyGoal,
         theme,
         onboardingCompleted: true,
       },
       dailySession: {
         dateKey: todayKey,
+        focusLevel: chosen,
+        pilotVersion: PILOT_VERSION,
         cardIds,
         completedIds: [],
         bonusBatchesUnlocked: 0,
@@ -221,6 +298,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
       },
     }));
     setActiveFeedIndex(0);
+    setDeepLens('levels');
   };
 
   const updateSettings = (partial: Partial<AppSettings>) => {
@@ -231,12 +309,12 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
   };
 
   const getTopicProgress = (topicId: string): TopicProgress => {
-    return state.topicProgress[topicId] ?? createInitialTopicProgress(topicId, state.settings.baselineTrack);
+    return state.topicProgress[topicId] ?? createInitialTopicProgress(topicId, focusLevel);
   };
 
   const setTopicActiveLevel = (topicId: string, level: Level) => {
     updateAndPersist((prev) => {
-      const current = prev.topicProgress[topicId] ?? createInitialTopicProgress(topicId, prev.settings.baselineTrack);
+      const current = prev.topicProgress[topicId] ?? createInitialTopicProgress(topicId, focusLevel);
       return {
         ...prev,
         topicProgress: {
@@ -249,7 +327,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
 
   const toggleBookmark = (topicId: string) => {
     updateAndPersist((prev) => {
-      const current = prev.topicProgress[topicId] ?? createInitialTopicProgress(topicId, prev.settings.baselineTrack);
+      const current = prev.topicProgress[topicId] ?? createInitialTopicProgress(topicId, focusLevel);
       return {
         ...prev,
         topicProgress: {
@@ -262,7 +340,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
 
   const recordAnswer: ArchDeckContextValue['recordAnswer'] = (question, outcome, markFeedDone = false) => {
     const prevProg = state.topicProgress[question.topicId];
-    const masteryRes = applyAnswerToTopicProgress(prevProg, question, outcome, state.settings.baselineTrack);
+    const masteryRes = applyAnswerToTopicProgress(prevProg, question, outcome, focusLevel);
     const nextRev = updateQuestionSM2(state.questionReviews[question.id], question, outcome, todayKey);
 
     updateAndPersist((prev) => {
@@ -279,7 +357,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         const unlockedSummaries = [...dailySession.unlockedSummaries];
         if (masteryRes.promotedTo) {
           const tName = TOPIC_MAP[question.topicId]?.title || question.topicId;
-          const note = `${tName} → ${masteryRes.promotedTo.toUpperCase()}`;
+          const note = `${tName} — ${question.level.toUpperCase()} mastered!`;
           if (!unlockedSummaries.includes(note)) unlockedSummaries.push(note);
         }
         dailySession = { ...dailySession, completedIds, unlockedSummaries };
@@ -312,15 +390,18 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         topicProgress: prev.topicProgress,
         questionReviews: prev.questionReviews,
         batchSize: 5,
-        baseline: prev.settings.baselineTrack,
+        focusLevel,
         excludeIds: existing,
         todayKey,
+        pilotModuleOnly: PILOT_MODULE_ONLY,
       });
       const nextIds = [...existing, ...more];
       return {
         ...prev,
         dailySession: {
           dateKey: todayKey,
+          focusLevel,
+          pilotVersion: PILOT_VERSION,
           cardIds: nextIds,
           completedIds: session?.dateKey === todayKey ? session.completedIds : [],
           bonusBatchesUnlocked: (session?.bonusBatchesUnlocked ?? 0) + 1,
@@ -328,44 +409,22 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         },
       };
     });
-    // Jump directly to first new bonus card
     const currentLen = state.dailySession?.dateKey === todayKey ? state.dailySession.cardIds.length : 0;
     setActiveFeedIndex(currentLen);
   };
 
   const injectGoDeeperCard = (topicId: string, currentLevel: Level) => {
-    const topic = TOPIC_MAP[topicId];
-    if (!topic) return;
     const levels: Level[] = ['layman', 'intern', 'junior', 'senior', 'staff'];
     const nextIdx = Math.min(levels.length - 1, levels.indexOf(currentLevel) + 1);
     const targetLevel = levels[nextIdx];
-    setTopicActiveLevel(topicId, targetLevel);
-
-    const existingIds = new Set(state.dailySession?.cardIds ?? []);
-    const candidate =
-      topic.questions.find((q) => q.level === targetLevel && !existingIds.has(q.id)) ||
-      topic.questions.find((q) => q.level === targetLevel);
-    if (!candidate) return;
-
-    updateAndPersist((prev) => {
-      const session = prev.dailySession;
-      if (!session || session.dateKey !== todayKey) return prev;
-      if (session.cardIds.includes(candidate.id)) return prev;
-      const nextCardIds = [...session.cardIds];
-      const insertAt = Math.min(nextCardIds.length, activeFeedIndex + 1);
-      nextCardIds.splice(insertAt, 0, candidate.id);
-      return {
-        ...prev,
-        dailySession: { ...session, cardIds: nextCardIds },
-      };
-    });
-    setActiveFeedIndex((idx) => idx + 1);
+    setFocusLevel(targetLevel);
+    setActiveTopicId(topicId);
   };
 
-  const openDeepDive = (topicId: string, lens: DeepLens = 'essay') => {
+  const openDeepDive = (topicId: string, lens: DeepLens = 'levels') => {
     setActiveBonusSlug(null);
     setActiveTopicId(topicId);
-    setDeepLens(lens);
+    setDeepLens(focusLevel === 'layman' || focusLevel === 'intern' ? 'levels' : lens);
     setDeepSubTab('reader');
     setActiveTab('deep');
   };
@@ -397,6 +456,8 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
       value={{
         state,
         todayKey,
+        focusLevel,
+        setFocusLevel,
         activeTab,
         setActiveTab,
         activeTopicId,

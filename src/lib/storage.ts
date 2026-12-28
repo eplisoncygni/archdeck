@@ -21,6 +21,7 @@ export function defaultPersistedState(): PersistedState {
     settings: {
       theme,
       dailyGoal: 7,
+      focusLevel: 'layman',
       baselineTrack: 'layman',
       onboardingCompleted: false,
       fontScale: 'normal',
@@ -53,10 +54,14 @@ export function loadStateSync(): PersistedState {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PersistedState>;
       const def = defaultPersistedState();
+      const mergedSettings = { ...def.settings, ...(parsed.settings || {}) };
+      if (!parsed.settings?.focusLevel) {
+        mergedSettings.focusLevel = mergedSettings.baselineTrack || 'layman';
+      }
       return {
         ...def,
         ...parsed,
-        settings: { ...def.settings, ...(parsed.settings || {}) },
+        settings: mergedSettings,
         topicProgress: parsed.topicProgress || {},
         questionReviews: parsed.questionReviews || {},
         activityLog: Array.isArray(parsed.activityLog) ? parsed.activityLog : [],
@@ -75,10 +80,14 @@ export async function loadStateFromIDB(): Promise<PersistedState | null> {
     const val = (await db.get(STORE_STATE, STATE_KEY)) as PersistedState | undefined;
     if (!val) return null;
     const def = defaultPersistedState();
+    const mergedSettings = { ...def.settings, ...(val.settings || {}) };
+    if (!val.settings?.focusLevel) {
+      mergedSettings.focusLevel = mergedSettings.baselineTrack || 'layman';
+    }
     return {
       ...def,
       ...val,
-      settings: { ...def.settings, ...(val.settings || {}) },
+      settings: mergedSettings,
       topicProgress: val.topicProgress || {},
       questionReviews: val.questionReviews || {},
       activityLog: Array.isArray(val.activityLog) ? val.activityLog : [],

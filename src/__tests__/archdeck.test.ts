@@ -110,24 +110,54 @@ describe('ArchDeck Learning Engine, Streak Freeze & SM-2', () => {
     expect(sm2Miss.nextReviewDate).toBe('2026-12-27');
   });
 
-  it('caps due reviews at <=35% of daily batch and supports +5 bonus batches cleanly', () => {
-    const fakeReviews = Object.fromEntries(
-      ALL_QUESTIONS.slice(0, 20).map((q) => [
-        q.id,
-        updateQuestionSM2(undefined, q, 'wrong', '2026-12-27'),
-      ])
+  it('gives all 4 Module 1 pilot topics >=3 questions at every level with short L0 options', () => {
+    const m1 = ALL_TOPICS.filter((t) => t.moduleId === 1);
+    expect(m1.length).toBe(4);
+    for (const t of m1) {
+      for (const lvl of LEVEL_ORDER) {
+        const qs = t.questions.filter((q) => q.level === lvl);
+        expect(qs.length).toBeGreaterThanOrEqual(3);
+      }
+      for (const q of t.questions.filter((x) => x.level === 'layman')) {
+        for (const opt of q.options) {
+          expect(opt.length).toBeLessThanOrEqual(78);
+        }
+      }
+    }
+  });
+
+  it('caps due reviews at <=35% of daily batch and strictly isolates focusLevel to Module 1', () => {
+    const l3Reviews = Object.fromEntries(
+      ALL_QUESTIONS.filter((q) => q.level === 'senior')
+        .slice(0, 15)
+        .map((q) => [q.id, updateQuestionSM2(undefined, q, 'wrong', '2026-12-27')])
     );
+    const l0Reviews = Object.fromEntries(
+      ALL_TOPICS.filter((t) => t.moduleId === 1)
+        .flatMap((t) => t.questions.filter((q) => q.level === 'layman'))
+        .slice(0, 5)
+        .map((q) => [q.id, updateQuestionSM2(undefined, q, 'wrong', '2026-12-27')])
+    );
+    const fakeReviews = { ...l3Reviews, ...l0Reviews };
 
     const deck = buildDailyDeck({
       topics: ALL_TOPICS,
       topicProgress: {},
       questionReviews: fakeReviews,
       batchSize: 7,
-      baseline: 'layman',
+      focusLevel: 'layman',
+      pilotModuleOnly: true,
       todayKey: '2026-12-27',
     });
 
     expect(deck.length).toBe(7);
+    // ZERO L3 reviews may leak into an L0 deck, and 100% must be Module 1 L0!
+    for (const id of deck) {
+      const q = ALL_QUESTIONS.find((x) => x.id === id)!;
+      expect(q.level).toBe('layman');
+      const t = ALL_TOPICS.find((x) => x.id === q.topicId)!;
+      expect(t.moduleId).toBe(1);
+    }
     const dueIncluded = deck.filter((id) => Boolean(fakeReviews[id])).length;
     expect(dueIncluded).toBeLessThanOrEqual(3);
 
@@ -136,12 +166,16 @@ describe('ArchDeck Learning Engine, Streak Freeze & SM-2', () => {
       topicProgress: {},
       questionReviews: fakeReviews,
       batchSize: 5,
-      baseline: 'layman',
+      focusLevel: 'layman',
+      pilotModuleOnly: true,
       excludeIds: deck,
       todayKey: '2026-12-27',
     });
     expect(bonus.length).toBe(5);
     expect(bonus.some((id) => deck.includes(id))).toBe(false);
+    for (const id of bonus) {
+      expect(ALL_QUESTIONS.find((x) => x.id === id)!.level).toBe('layman');
+    }
   });
 
   it('tracks forgiving rolling 7-day consistency without resetting on missed days', () => {

@@ -9,6 +9,7 @@ import {
   WAVE1_ESSAYS,
   WAVE1_QUESTIONS,
 } from './wave1-overlay.mjs';
+import { MODULE1_PILOT_QUESTIONS } from './module1-pilot-bank.mjs';
 
 const ROOT = process.cwd();
 const RAW_TOPICS_DIR = path.join(ROOT, 'scripts/raw/topics');
@@ -572,9 +573,18 @@ async function main() {
         };
       });
 
-      // Merge Questions: Wave-1 handcrafted + de-biased upstream + derived L0/L1/L2/L3/L4
+      // Merge Questions: Module 1 pilot bank + Wave-1 handcrafted + de-biased upstream + derived fallback
       const qList = [];
-      const w1ForTopic = WAVE1_QUESTIONS.filter((q) => q.topicId === meta.id).map((q) => ({
+      if (moduleId === 1) {
+        const m1ForTopic = MODULE1_PILOT_QUESTIONS.filter((q) => q.topicId === meta.id).map((q) => ({
+          ...q,
+          source: 'wave1',
+        }));
+        qList.push(...m1ForTopic);
+      }
+      const w1ForTopic = WAVE1_QUESTIONS.filter(
+        (q) => q.topicId === meta.id && !(moduleId === 1 && (q.level === 'layman' || q.level === 'intern'))
+      ).map((q) => ({
         ...q,
         source: 'wave1',
       }));
@@ -730,6 +740,7 @@ async function main() {
             body: s.body,
             bullets: s.bullets,
           })),
+          code: ld.code || undefined,
           callout: ld.callout,
         };
       }

@@ -145,8 +145,8 @@ export function applyAnswerToTopicProgress(
     if (lvlState.streakCount >= 3 && !lvlState.mastered) {
       lvlState.mastered = true;
       const next = getNextLevel(question.level);
-      if (next && LEVEL_ORDER.indexOf(base.activeLevel) <= LEVEL_ORDER.indexOf(question.level)) {
-        base.activeLevel = next;
+      if (next) {
+        // Track per-topic unlocked rung without silently forcing global focusLevel upward
         promotedTo = next;
       }
     }
@@ -193,37 +193,42 @@ export function getDueReviewQuestions(
 }
 
 /**
- * Builds a finite Breadth-First daily batch (or +5 bonus batch):
- *  - Caps due SM-2 reviews at Math.min(3, Math.ceil(batchSize * 0.35)) to avoid review-debt walls.
- *  - Sweeps topics breadth-first by lowest active tier across core modules (favoring Wave-1 rich cards).
- *  - Excludes already queued IDs so bonus batches always deliver fresh material.
+ * Builds a finite, STRICTLY level-isolated Breadth-First daily batch (or +5 bonus batch):
+ *  - Every single card returned strictly matches `focusLevel` (never leaks harder/easier jargon!).
+ *  - Caps due SM-2 reviews (at `focusLevel`) at Math.min(3, Math.ceil(batchSize * 0.35)).
+ *  - Sweeps unmastered topics at `focusLevel` breadth-first before reusing mastered topics at `focusLevel`.
+ *  - Excludes already queued/completed IDs so bonus batches always deliver fresh material.
  */
 export function buildDailyDeck(params: {
   topics: Topic[];
   topicProgress: Record<string, TopicProgress>;
   questionReviews: Record<string, QuestionReviewState>;
   batchSize: number;
-  baseline: Level;
+  focusLevel: Level;
+  baseline?: Level;
   excludeIds?: string[];
   todayKey?: string;
+  pilotModuleOnly?: boolean;
 }): string[] {
   const {
     topics,
     topicProgress,
     questionReviews,
     batchSize,
-    baseline,
+    focusLevel,
     excludeIds = [],
     todayKey = getLocalDateKey(),
+    pilotModuleOnly = false,
   } = params;
 
+  const scopedTopics = pilotModuleOnly ? topics.filter((t) => t.moduleId === 1) : topics;
   const excluded = new Set(excludeIds);
   const picked: string[] = [];
-  const allQuestions = topics.flatMap((t) => t.questions);
+  const levelQuestions = scopedTopics.flatMap((t) => t.questions.filter((q) => q.level === focusLevel));
 
-  // 1. Pull capped SM-2 due reviews (max 35% of batch, hard cap 3)
+  // 1. Pull capped SM-2 due reviews STRICTLY at focusLevel (max 35% of batch, hard cap 3)
   const reviewCap = Math.min(3, Math.ceil(batchSize * 0.35));
-  const allDue = getDueReviewQuestions(allQuestions, questionReviews, todayKey).filter((q) => !excluded.has(q.id));
+  const allDue = getDueReviewQuestions(levelQuestions, questionReviews, todayKey).filter((q) => !excluded.has(q.id));
   const dueIdSet = new Set(allDue.map((q) => q.id));
   for (const q of allDue.slice(0, reviewCap)) {
     picked.push(q.id);
@@ -231,27 +236,27 @@ export function buildDailyDeck(params: {
   }
 
   // Exclude remaining overdue items during forward-progress sweep so review cap is strictly respected
-  const isEligibleForward = (q: Question) => !excluded.has(q.id) && !dueIdSet.has(q.id);
+  const isEligibleForward = (q: Question) => q.level === focusLevel && !excluded.has(q.id) && !dueIdSet.has(q.id);
 
-  // 2. Breadth-first topic ordering: lowest active level first, then rich wave-1 questions first
-  const candidates = topics.map((t) => {
+  // 2. Breadth-first topic ordering strictly at focusLevel:
+  //    unmastered primitives -> unmastered bosses -> mastered topics
+  const candidates = scopedTopics.map((t) => {
     const prog = topicProgress[t.id];
-    const activeLevel = prog?.activeLevel ?? baseline;
-    const activeIdx = LEVEL_ORDER.indexOf(activeLevel);
-    const masteredCount = LEVEL_ORDER.filter((l) => prog?.levelMastery[l].mastered).length;
-    const hasWave1 = t.questions.some((q) => q.source === 'wave1');
+    const lvlState = prog?.levelMastery[focusLevel];
+    const masteredHere = Boolean(lvlState?.mastered);
+    const streakHere = lvlState?.streakCount ?? 0;
     const isBoss = t.moduleId === 8;
-    return { topic: t, activeLevel, activeIdx, masteredCount, hasWave1, isBoss };
+    const hasWave1 = t.questions.some((q) => q.level === focusLevel && q.source === 'wave1');
+    return { topic: t, masteredHere, streakHere, isBoss, hasWave1 };
   });
 
   candidates.sort((a, b) => {
-    // Prefer primitives before Module 8 bosses unless user already climbed
+    if (a.masteredHere !== b.masteredHere) return a.masteredHere ? 1 : -1;
     if (a.isBoss !== b.isBoss) return a.isBoss ? 1 : -1;
-    // Breadth-first across tiers
-    if (a.activeIdx !== b.activeIdx) return a.activeIdx - b.activeIdx;
-    // Show our handcrafted interactive Wave-1 cards early for great first impressions
+    // Slight preference for topics already started at this level (momentum) then module order
+    if (a.streakHere !== b.streakHere) return b.streakHere - a.streakHere;
     if (a.hasWave1 !== b.hasWave1) return a.hasWave1 ? -1 : 1;
-    return a.masteredCount - b.masteredCount;
+    return a.topic.moduleId - b.topic.moduleId;
   });
 
   const preferredAngles: QuestionAngle[] = ['problem', 'flow', 'failure'];
@@ -262,23 +267,20 @@ export function buildDailyDeck(params: {
     for (const c of candidates) {
       if (picked.length >= batchSize) break;
       const prog = topicProgress[c.topic.id];
-      const covered = new Set(prog?.levelMastery[c.activeLevel]?.coveredAngles ?? []);
+      const covered = new Set(prog?.levelMastery[focusLevel]?.coveredAngles ?? []);
 
-      // Match active level first (excluding due backlog), then adjacent levels, then fallback
-      const lvlPool = c.topic.questions.filter((q) => isEligibleForward(q) && q.level === c.activeLevel);
-      const nonDueFallback = c.topic.questions.filter((q) => isEligibleForward(q));
-      const pool = lvlPool.length ? lvlPool : nonDueFallback;
+      const pool = c.topic.questions.filter(isEligibleForward);
       if (!pool.length) continue;
 
-      // Prefer unseen, uncovered angle, and interactive (tap-bottleneck / constraint-shift)
       const scored = [...pool].sort((a, b) => {
         const score = (q: Question) => {
           let s = 0;
           if (!questionReviews[q.id]) s += 10;
           if (!covered.has(q.angle)) s += 6;
-          if (q.kind !== 'standard') s += 4;
-          if (q.poisonFollowUp) s += 2;
-          if (q.angle === preferredAngles[pass % 3]) s += 1;
+          if (q.angle === preferredAngles[pass % 3]) s += 3;
+          // At L2+, gently bubble up interactive cards; at L0/L1 keep crisp standard questions first
+          if (focusLevel !== 'layman' && focusLevel !== 'intern' && q.kind !== 'standard') s += 3;
+          if (q.source === 'wave1') s += 2;
           return s;
         };
         return score(b) - score(a);
@@ -288,6 +290,17 @@ export function buildDailyDeck(params: {
       if (chosen) {
         picked.push(chosen.id);
         excluded.add(chosen.id);
+      }
+    }
+  }
+
+  // Final pass strictly within focusLevel (never crosses into another level!)
+  if (picked.length < batchSize) {
+    for (const q of levelQuestions) {
+      if (picked.length >= batchSize) break;
+      if (!excluded.has(q.id)) {
+        picked.push(q.id);
+        excluded.add(q.id);
       }
     }
   }

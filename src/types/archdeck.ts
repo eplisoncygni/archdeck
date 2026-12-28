@@ -168,6 +168,7 @@ export interface TopicLevelContent {
   headline: string;
   analogy: string;
   sections: TopicLevelSection[];
+  code?: string;
   callout?: {
     type: string;
     title: string;
@@ -293,6 +294,8 @@ export type AnswerOutcome =
 
 export interface DailySessionState {
   dateKey: string; // YYYY-MM-DD
+  focusLevel?: Level;
+  pilotVersion?: number;
   cardIds: string[]; // fixed sequence for today (+5 appended per bonus batch)
   completedIds: string[];
   bonusBatchesUnlocked: number;
@@ -302,6 +305,7 @@ export interface DailySessionState {
 export interface AppSettings {
   theme: ThemeMode;
   dailyGoal: 5 | 7 | 10;
+  focusLevel: Level;
   baselineTrack: 'layman' | 'junior' | 'senior';
   onboardingCompleted: boolean;
   fontScale: 'normal' | 'large';
