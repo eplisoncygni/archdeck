@@ -82,7 +82,7 @@ export function FeedView() {
           <div className="space-y-1.5">
             <h1 className="text-xl font-bold text-[var(--text-primary)]">You’re Caught Up for Today</h1>
             <p className="text-sm text-[var(--text-muted)]">
-              Finished {completedSet.size} {lv.short} card{completedSet.size === 1 ? '' : 's'} in Module 1.
+              Finished {completedSet.size} {lv.short} card{completedSet.size === 1 ? '' : 's'} in Modules 1–2.
             </p>
           </div>
 
@@ -133,7 +133,7 @@ export function FeedView() {
               onClick={() => openDeepDive(activeFeedIndex > 0 ? 'latency-vs-throughput' : 'latency-vs-throughput', 'levels')}
               className="w-full py-3 px-4 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
             >
-              Browse Module 1 {lv.tag} Guides →
+              Browse Modules 1–2 {lv.tag} Guides →
             </button>
           </div>
         </div>

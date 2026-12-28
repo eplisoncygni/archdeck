@@ -10,6 +10,7 @@ import {
   WAVE1_QUESTIONS,
 } from './wave1-overlay.mjs';
 import { MODULE1_PILOT_QUESTIONS } from './module1-pilot-bank.mjs';
+import { MODULE2_PILOT_QUESTIONS } from './module2-pilot-bank.mjs';
 
 const ROOT = process.cwd();
 const RAW_TOPICS_DIR = path.join(ROOT, 'scripts/raw/topics');
@@ -573,7 +574,7 @@ async function main() {
         };
       });
 
-      // Merge Questions: Module 1 pilot bank + Wave-1 handcrafted + de-biased upstream + derived fallback
+      // Merge Questions: Module 1 & 2 pilot banks + Wave-1 handcrafted + de-biased upstream + derived fallback
       const qList = [];
       if (moduleId === 1) {
         const m1ForTopic = MODULE1_PILOT_QUESTIONS.filter((q) => q.topicId === meta.id).map((q) => ({
@@ -581,9 +582,15 @@ async function main() {
           source: 'wave1',
         }));
         qList.push(...m1ForTopic);
+      } else if (moduleId === 2) {
+        const m2ForTopic = MODULE2_PILOT_QUESTIONS.filter((q) => q.topicId === meta.id).map((q) => ({
+          ...q,
+          source: 'wave1',
+        }));
+        qList.push(...m2ForTopic);
       }
       const w1ForTopic = WAVE1_QUESTIONS.filter(
-        (q) => q.topicId === meta.id && !(moduleId === 1 && (q.level === 'layman' || q.level === 'intern'))
+        (q) => q.topicId === meta.id && !(moduleId <= 2 && (q.level === 'layman' || q.level === 'intern'))
       ).map((q) => ({
         ...q,
         source: 'wave1',

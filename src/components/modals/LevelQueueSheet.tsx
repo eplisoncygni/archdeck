@@ -1,5 +1,5 @@
 import { CheckCircle2, X } from 'lucide-react';
-import { useArchDeck } from '../../context/ArchDeckContext';
+import { ACTIVE_MAX_MODULE, useArchDeck } from '../../context/ArchDeckContext';
 import { LEVEL_LABELS, LEVEL_ORDER, type Level } from '../../types/archdeck';
 import { ALL_TOPICS } from '../../data/content';
 
@@ -15,10 +15,16 @@ export function LevelQueueSheet() {
 
   if (!levelSheetOpen) return null;
 
-  const module1Topics = ALL_TOPICS.filter((t) => t.moduleId === 1);
+  const activeTopics = ALL_TOPICS.filter((t) => t.moduleId <= ACTIVE_MAX_MODULE);
+  const activeGroups = [1, 2]
+    .filter((id) => id <= ACTIVE_MAX_MODULE)
+    .map((id) => {
+      const topics = activeTopics.filter((t) => t.moduleId === id);
+      return { id, title: topics[0]?.category ?? `Module ${id}`, topics };
+    });
 
   const masteredAt = (lvl: Level) =>
-    module1Topics.filter((t) => getTopicProgress(t.id).levelMastery[lvl].mastered).length;
+    activeTopics.filter((t) => getTopicProgress(t.id).levelMastery[lvl].mastered).length;
 
   return (
     <div
@@ -81,47 +87,54 @@ export function LevelQueueSheet() {
                   </div>
                 </div>
                 <span className="text-xs font-semibold shrink-0 tabular-nums text-[var(--text-muted)]">
-                  {done}/{module1Topics.length}
+                  {done}/{activeTopics.length}
                 </span>
               </button>
             );
           })}
         </div>
 
-        {/* Module 1 Pilot Topic Shortcuts */}
-        <div className="space-y-2 pt-3 border-t border-[var(--border-subtle)]">
+        {/* Modules 1–2 Topic Shortcuts */}
+        <div className="space-y-3 pt-3 border-t border-[var(--border-subtle)]">
           <div className="text-xs font-semibold text-[var(--text-muted)]">
-            Module 1 Pilot · Jump straight to a guide
+            Modules 1–2 · Jump straight to a guide
           </div>
-          <div className="grid grid-cols-1 gap-1.5">
-            {module1Topics.map((t) => {
-              const st = getTopicProgress(t.id).levelMastery[focusLevel];
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => {
-                    setLevelSheetOpen(false);
-                    openDeepDive(t.id, 'levels');
-                  }}
-                  className="w-full text-left px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--accent)] flex items-center justify-between gap-2 text-sm cursor-pointer"
-                >
-                  <span className="font-semibold text-[var(--text-primary)] truncate">
-                    {t.title.split('(')[0].trim()}
-                  </span>
-                  <span className="text-xs font-semibold shrink-0 flex items-center gap-1 tabular-nums text-[var(--text-muted)]">
-                    {st.mastered ? (
-                      <>
-                        <CheckCircle2 className="w-3.5 h-3.5 text-[var(--emerald-text)]" /> Done
-                      </>
-                    ) : (
-                      `${st.streakCount}/3`
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          {activeGroups.map((group) => (
+            <div key={group.id} className="space-y-1.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                {group.title}
+              </div>
+              <div className="grid grid-cols-1 gap-1.5">
+                {group.topics.map((t) => {
+                  const st = getTopicProgress(t.id).levelMastery[focusLevel];
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        setLevelSheetOpen(false);
+                        openDeepDive(t.id, 'levels');
+                      }}
+                      className="w-full text-left px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--accent)] flex items-center justify-between gap-2 text-sm cursor-pointer"
+                    >
+                      <span className="font-semibold text-[var(--text-primary)] truncate">
+                        {t.title.split('(')[0].trim()}
+                      </span>
+                      <span className="text-xs font-semibold shrink-0 flex items-center gap-1 tabular-nums text-[var(--text-muted)]">
+                        {st.mastered ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[var(--emerald-text)]" /> Done
+                          </>
+                        ) : (
+                          `${st.streakCount}/3`
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Flame, HelpCircle, Timer, Zap } from 'lucide-react';
-import { useArchDeck } from '../../context/ArchDeckContext';
+import { ACTIVE_MAX_MODULE, useArchDeck } from '../../context/ArchDeckContext';
 import { ALL_TOPICS, TOPIC_MAP } from '../../data/content';
 import { SIBLING_CONTRAST_DRILLS } from '../../data/interviewLab';
 import { getDueReviewQuestions } from '../../lib/learningEngine';
@@ -35,10 +35,10 @@ export function QuizView() {
   const lv = LEVEL_LABELS[focusLevel];
   const isLayman = focusLevel === 'layman';
 
-  // Strictly scoped to Module 1 Pilot + focusLevel!
+  // Strictly scoped to Modules 1–2 Pilot + focusLevel!
   const levelPool = useMemo(
     () =>
-      ALL_TOPICS.filter((t) => t.moduleId === 1).flatMap((t) =>
+      ALL_TOPICS.filter((t) => t.moduleId <= ACTIVE_MAX_MODULE).flatMap((t) =>
         t.questions.filter((q) => q.level === focusLevel && q.kind !== 'tap-bottleneck')
       ),
     [focusLevel]
@@ -137,14 +137,14 @@ export function QuizView() {
 
   // --- HUB ---
   if (!mode) {
-    const activeTopic = TOPIC_MAP[activeTopicId]?.moduleId === 1 ? TOPIC_MAP[activeTopicId] : ALL_TOPICS[0];
+    const activeTopic = TOPIC_MAP[activeTopicId]?.moduleId <= ACTIVE_MAX_MODULE ? TOPIC_MAP[activeTopicId] : ALL_TOPICS[0];
     const prog = getTopicProgress(activeTopic.id).levelMastery[focusLevel];
     const modes: Array<{ id: QuizMode; title: string; badge: string; desc: string; color: string }> = [
       {
         id: 'blitz',
         title: `${lv.tag} Weak-Spot Review`,
         badge: `${dueCount} due`,
-        desc: `Replays missed or due ${lv.short} questions from Module 1.`,
+        desc: `Replays missed or due ${lv.short} questions from Modules 1–2.`,
         color: 'var(--amber-text)',
       },
       {
@@ -158,7 +158,7 @@ export function QuizView() {
         id: 'lightning',
         title: `Mixed ${lv.tag} Round`,
         badge: `${Math.min(8, levelPool.length)} Qs`,
-        desc: `Randomizes across all 4 Module 1 topics at ${lv.short} only.`,
+        desc: `Randomizes across all 11 topics in Modules 1–2 at ${lv.short} only.`,
         color: 'var(--accent-text)',
       },
       {
@@ -175,7 +175,7 @@ export function QuizView() {
         <div className="max-w-3xl mx-auto space-y-5">
           <div>
             <div className="text-xs font-bold uppercase tracking-wider" style={{ color: lv.colorVar }}>
-              Showing {lv.short} Only · Module 1 Pilot
+              Showing {lv.short} Only · Modules 1–2 Pilot
             </div>
             <h1 className="text-2xl font-bold text-[var(--text-primary)] mt-1">Practice Quiz</h1>
             <p className="text-base text-[var(--text-muted)] mt-1">

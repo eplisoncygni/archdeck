@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, CheckCircle2, Columns2, Maximize2, Search } from 'lucide-react';
-import { useArchDeck } from '../../context/ArchDeckContext';
+import { ACTIVE_MAX_MODULE, useArchDeck } from '../../context/ArchDeckContext';
 import { ALL_TOPICS, ALL_VOCAB, TOPIC_MAP } from '../../data/content';
 import { LEVEL_LABELS, LEVEL_ORDER, type DeepLens } from '../../types/archdeck';
 import { ArchGraphView } from '../diagrams/ArchGraphView';
@@ -28,8 +28,18 @@ export function DeepDiveView() {
   const [lexQuery, setLexQuery] = useState('');
   const [showAllLex, setShowAllLex] = useState(false);
 
-  const module1Topics = useMemo(() => ALL_TOPICS.filter((t) => t.moduleId === 1), []);
-  const topic = TOPIC_MAP[activeTopicId] || module1Topics[0] || ALL_TOPICS[0];
+  const activeTopics = useMemo(() => ALL_TOPICS.filter((t) => t.moduleId <= ACTIVE_MAX_MODULE), []);
+  const activeModules = useMemo(() => {
+    const groups = new Map<number, { id: number; title: string; topics: typeof activeTopics }>();
+    for (const t of activeTopics) {
+      if (!groups.has(t.moduleId)) {
+        groups.set(t.moduleId, { id: t.moduleId, title: t.category, topics: [] });
+      }
+      groups.get(t.moduleId)!.topics.push(t);
+    }
+    return [...groups.values()].sort((a, b) => a.id - b.id);
+  }, [activeTopics]);
+  const topic = TOPIC_MAP[activeTopicId] || activeTopics[0] || ALL_TOPICS[0];
   const lv = LEVEL_LABELS[focusLevel];
   const levelData = topic.levels[focusLevel];
   const isLayman = focusLevel === 'layman';
@@ -62,7 +72,7 @@ export function DeepDiveView() {
       <div className="flex items-center gap-1.5 shrink-0">
         {([
           { id: 'reader' as const, label: `${lv.tag} Guide` },
-          { id: 'tree' as const, label: 'Topics (Module 1)' },
+          { id: 'tree' as const, label: 'Topics (M1–M2)' },
           ...(!isLayman ? [{ id: 'lexicon' as const, label: 'Key Words' }] : []),
         ]).map((tab) => (
           <button
@@ -93,60 +103,69 @@ export function DeepDiveView() {
     </div>
   );
 
-  // --- SUB-TAB: MODULE 1 TOPICS ---
+  // --- SUB-TAB: MODULES 1–2 TOPICS ---
   if (deepSubTab === 'tree') {
-    const masteredCount = module1Topics.filter((t) => getTopicProgress(t.id).levelMastery[focusLevel].mastered).length;
+    const masteredCount = activeTopics.filter((t) => getTopicProgress(t.id).levelMastery[focusLevel].mastered).length;
     return (
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {subBar}
         <div className="flex-1 overflow-y-auto arch-scroll px-4 sm:px-6 py-6">
-          <div className="max-w-3xl mx-auto space-y-5">
+          <div className="max-w-3xl mx-auto space-y-6">
             <div>
               <div className="text-xs font-bold uppercase tracking-wider" style={{ color: lv.colorVar }}>
-                {lv.short} Progress · {masteredCount} / {module1Topics.length} mastered
+                {lv.short} Progress · {masteredCount} / {activeTopics.length} mastered
               </div>
-              <h1 className="text-2xl font-bold text-[var(--text-primary)] mt-1">1. Core Foundations</h1>
+              <h1 className="text-2xl font-bold text-[var(--text-primary)] mt-1">Modules 1–2 Guides</h1>
               <p className="text-base text-[var(--text-muted)] mt-1">
                 Pick any topic below to read its {lv.short} guide.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {module1Topics.map((t, idx) => {
-                const st = getTopicProgress(t.id).levelMastery[focusLevel];
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveTopicId(t.id);
-                      setSelectedPatternIdx(0);
-                      setDeepSubTab('reader');
-                    }}
-                    className="arch-card text-left rounded-2xl p-4 hover:border-[var(--accent)] cursor-pointer transition-colors space-y-2"
-                  >
-                    <div className="flex items-center justify-between text-xs font-semibold">
-                      <span className="text-[var(--accent-text)]">0{idx + 1}</span>
-                      <span className="flex items-center gap-1 tabular-nums text-[var(--text-muted)]">
-                        {st.mastered ? (
-                          <>
-                            <CheckCircle2 className="w-4 h-4 text-[var(--emerald-text)]" /> Mastered
-                          </>
-                        ) : (
-                          `${st.streakCount}/3`
-                        )}
-                      </span>
-                    </div>
-                    <div className="text-base font-bold text-[var(--text-primary)] leading-snug">
-                      {t.title.split('(')[0].trim()}
-                    </div>
-                    <div className="text-sm text-[var(--text-secondary)] leading-relaxed">
-                      {t.levels[focusLevel].headline}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            {activeModules.map((mod) => (
+              <section key={mod.id} className="space-y-3">
+                <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                  {mod.title}
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {mod.topics.map((t, idx) => {
+                    const st = getTopicProgress(t.id).levelMastery[focusLevel];
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveTopicId(t.id);
+                          setSelectedPatternIdx(0);
+                          setDeepSubTab('reader');
+                        }}
+                        className="arch-card text-left rounded-2xl p-4 hover:border-[var(--accent)] cursor-pointer transition-colors space-y-2"
+                      >
+                        <div className="flex items-center justify-between text-xs font-semibold">
+                          <span className="text-[var(--accent-text)]">
+                            {mod.id}.{idx + 1}
+                          </span>
+                          <span className="flex items-center gap-1 tabular-nums text-[var(--text-muted)]">
+                            {st.mastered ? (
+                              <>
+                                <CheckCircle2 className="w-4 h-4 text-[var(--emerald-text)]" /> Mastered
+                              </>
+                            ) : (
+                              `${st.streakCount}/3`
+                            )}
+                          </span>
+                        </div>
+                        <div className="text-base font-bold text-[var(--text-primary)] leading-snug">
+                          {t.title.split('(')[0].trim()}
+                        </div>
+                        <div className="text-sm text-[var(--text-secondary)] leading-relaxed">
+                          {t.levels[focusLevel].headline}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
           </div>
         </div>
       </div>
@@ -210,9 +229,9 @@ export function DeepDiveView() {
   // --- SUB-TAB: READER (STRICTLY FOCUSED ON `focusLevel`) ---
   const articleBody = (
     <article className={`space-y-6 ${!showAdvancedChrome || deepZen ? 'max-w-[62ch] mx-auto py-2' : 'max-w-prose'}`}>
-      {/* Quick Module 1 Topic Switcher */}
+      {/* Quick Modules 1–2 Topic Switcher */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-        {module1Topics.map((t) => {
+        {activeTopics.map((t) => {
           const active = t.id === topic.id;
           const short = t.title.split('(')[0].split('&')[0].split(',')[0].trim();
           return (

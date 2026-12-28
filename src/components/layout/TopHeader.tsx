@@ -38,7 +38,7 @@ export function TopHeader() {
             <ChevronDown className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
           </button>
           <span className="hidden sm:inline-flex px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] text-xs font-medium text-[var(--text-muted)] whitespace-nowrap">
-            Module 1 Pilot
+            Modules 1–2
           </span>
         </div>
 

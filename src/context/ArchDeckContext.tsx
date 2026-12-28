@@ -28,8 +28,9 @@ import {
   requestPersistentStorage,
 } from '../lib/storage';
 
-export const PILOT_VERSION = 2;
+export const PILOT_VERSION = 3;
 export const PILOT_MODULE_ONLY = true;
+export const ACTIVE_MAX_MODULE = 2;
 
 interface ArchDeckContextValue {
   state: PersistedState;
@@ -153,6 +154,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         focusLevel,
         todayKey,
         pilotModuleOnly: PILOT_MODULE_ONLY,
+        maxModuleId: ACTIVE_MAX_MODULE,
       });
       setState((prev) => {
         const next: PersistedState = {
@@ -241,6 +243,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         excludeIds: keepDone,
         todayKey,
         pilotModuleOnly: PILOT_MODULE_ONLY,
+        maxModuleId: ACTIVE_MAX_MODULE,
       });
 
       return {
@@ -284,6 +287,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
       focusLevel: chosen,
       todayKey,
       pilotModuleOnly: PILOT_MODULE_ONLY,
+      maxModuleId: ACTIVE_MAX_MODULE,
     });
 
     updateAndPersist((prev) => ({
@@ -403,6 +407,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         excludeIds: existing,
         todayKey,
         pilotModuleOnly: PILOT_MODULE_ONLY,
+        maxModuleId: ACTIVE_MAX_MODULE,
       });
       const nextIds = [...existing, ...more];
       return {
