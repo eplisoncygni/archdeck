@@ -1,5 +1,5 @@
-import { Bookmark, ChevronDown, Moon, Settings, Sun } from 'lucide-react';
-import { useArchDeck } from '../../context/ArchDeckContext';
+import { BarChart3, Bookmark, Moon, Settings, Sun } from 'lucide-react';
+import { ACTIVE_MAX_MODULE, useArchDeck } from '../../context/ArchDeckContext';
 import { LEVEL_LABELS } from '../../types/archdeck';
 import { ALL_TOPICS, TOPIC_MAP } from '../../data/content';
 
@@ -9,12 +9,14 @@ export function TopHeader() {
     focusLevel,
     activeTopicId,
     getTopicProgress,
-    setLevelSheetOpen,
+    setProgressOpen,
     toggleBookmark,
     toggleTheme,
     setSettingsOpen,
   } = useArchDeck();
 
+  const activeTopics = ALL_TOPICS.filter((t) => t.moduleId <= ACTIVE_MAX_MODULE);
+  const masteredTotal = activeTopics.filter((t) => getTopicProgress(t.id).levelMastery[focusLevel].mastered).length;
   const topic = TOPIC_MAP[activeTopicId] || ALL_TOPICS[0];
   const progress = getTopicProgress(topic.id);
   const lv = LEVEL_LABELS[focusLevel];
@@ -25,26 +27,30 @@ export function TopHeader() {
   return (
     <header className="shrink-0 safe-pt px-3.5 sm:px-6 py-2.5 bg-[var(--bg-app)] border-b border-[var(--border-subtle)] z-20">
       <div className="max-w-5xl mx-auto flex items-center justify-between gap-2">
-        {/* Left: Calm, prominent Level Picker */}
+        {/* Left: Calm brand + quiet read-only level badge */}
         <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={() => setLevelSheetOpen(true)}
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--accent)] text-sm font-bold text-[var(--text-primary)] cursor-pointer transition-colors"
-            aria-label={`Change study level, currently ${lv.short}`}
-          >
-            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: lv.colorVar }} />
-            <span className="whitespace-nowrap">{lv.short}</span>
-            <ChevronDown className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
-          </button>
-          <span className="hidden sm:inline-flex px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] text-xs font-medium text-[var(--text-muted)] whitespace-nowrap">
-            Modules 1–2
+          <span className="text-sm font-extrabold tracking-tight text-[var(--text-primary)] whitespace-nowrap">
+            ArchDeck
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-secondary)] whitespace-nowrap">
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ background: lv.colorVar }} />
+            <span>{lv.tag}</span>
+            <span className="hidden sm:inline text-[var(--text-muted)] font-medium">{lv.name}</span>
           </span>
         </div>
 
-        {/* Right: Minimal controls */}
+        {/* Right: Progress Board + Feed counter + utility controls */}
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-secondary)] tabular-nums">
+          <button
+            type="button"
+            onClick={() => setProgressOpen(true)}
+            aria-label="Open progress board"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text-primary)] cursor-pointer transition-colors tabular-nums"
+          >
+            <BarChart3 className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
+            <span>{masteredTotal}/{activeTopics.length}</span>
+          </button>
+          <span className="hidden sm:inline-flex px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-secondary)] tabular-nums">
             {doneToday}/{totalToday}
           </span>
           <button

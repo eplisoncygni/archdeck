@@ -6,7 +6,7 @@ import { DeepDiveView } from './components/views/DeepDiveView';
 import { QuizView } from './components/views/QuizView';
 import { InterviewView } from './components/views/InterviewView';
 import { VocabBottomSheet } from './components/modals/VocabBottomSheet';
-import { LevelQueueSheet } from './components/modals/LevelQueueSheet';
+import { ProgressBoardModal } from './components/modals/ProgressBoardModal';
 import { WelcomeOnboardingModal } from './components/modals/WelcomeOnboardingModal';
 import { SettingsBackupModal } from './components/modals/SettingsBackupModal';
 
@@ -26,7 +26,7 @@ function AppShell() {
 
       {/* Overlays & Bottom Sheets */}
       <VocabBottomSheet />
-      <LevelQueueSheet />
+      <ProgressBoardModal />
       <WelcomeOnboardingModal />
       <SettingsBackupModal />
     </div>

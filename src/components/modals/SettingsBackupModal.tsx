@@ -1,15 +1,31 @@
 import { useRef, useState } from 'react';
 import { X, Download, Upload, Trash2, Moon, Sun } from 'lucide-react';
-import { useArchDeck } from '../../context/ArchDeckContext';
+import { ACTIVE_MAX_MODULE, useArchDeck } from '../../context/ArchDeckContext';
+import { ALL_TOPICS } from '../../data/content';
 import { validateImportedBackup } from '../../lib/storage';
+import { LEVEL_LABELS, LEVEL_ORDER, type Level } from '../../types/archdeck';
 
 export function SettingsBackupModal() {
-  const { state, settingsOpen, setSettingsOpen, updateSettings, setTheme, importFullState, resetAllProgress } =
-    useArchDeck();
+  const {
+    state,
+    focusLevel,
+    setFocusLevel,
+    getTopicProgress,
+    settingsOpen,
+    setSettingsOpen,
+    updateSettings,
+    setTheme,
+    importFullState,
+    resetAllProgress,
+  } = useArchDeck();
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<string | null>(null);
 
   if (!settingsOpen) return null;
+
+  const activeTopics = ALL_TOPICS.filter((t) => t.moduleId <= ACTIVE_MAX_MODULE);
+  const masteredAt = (lvl: Level) =>
+    activeTopics.filter((t) => getTopicProgress(t.id).levelMastery[lvl].mastered).length;
 
   const handleExport = () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
@@ -50,7 +66,7 @@ export function SettingsBackupModal() {
       onClick={() => setSettingsOpen(false)}
     >
       <div
-        className="w-full max-w-md rounded-2xl arch-card p-5 space-y-4 anim-in"
+        className="w-full max-w-md max-h-[88dvh] overflow-y-auto arch-scroll rounded-2xl arch-card p-5 space-y-4 anim-in"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -63,6 +79,46 @@ export function SettingsBackupModal() {
           >
             <X className="w-4 h-4" />
           </button>
+        </div>
+
+        {/* Study Level (L0–L4) */}
+        <div className="space-y-1.5">
+          <div className="text-xs font-semibold text-[var(--text-muted)]">Study Level</div>
+          <p className="text-xs text-[var(--text-muted)]">
+            Feed, Deep Dive, Quiz, and Progress focus strictly on this level.
+          </p>
+          <div className="space-y-1.5 pt-0.5">
+            {LEVEL_ORDER.map((lvl: Level) => {
+              const m = LEVEL_LABELS[lvl];
+              const isActive = focusLevel === lvl;
+              const done = masteredAt(lvl);
+              return (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => setFocusLevel(lvl)}
+                  className={`w-full text-left px-3 py-2.5 rounded-xl border cursor-pointer transition-colors flex items-center justify-between gap-2 ${
+                    isActive
+                      ? 'bg-[var(--accent-soft)] border-[var(--accent)]'
+                      : 'bg-[var(--bg-subtle)] border-[var(--border)] hover:border-[var(--accent)]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: m.colorVar }} />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[var(--text-primary)]">
+                        {m.short} {isActive && <span className="text-[var(--accent-text)] ml-1">· Active</span>}
+                      </div>
+                      <div className="text-xs text-[var(--text-muted)] truncate">{m.tagline}</div>
+                    </div>
+                  </div>
+                  <span className="text-xs font-semibold shrink-0 tabular-nums text-[var(--text-muted)]">
+                    {done}/{activeTopics.length}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Theme */}

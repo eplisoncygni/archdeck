@@ -10,7 +10,6 @@ import { InlineVocabText } from '../common/InlineVocabText';
 export function DeepDiveView() {
   const {
     focusLevel,
-    setFocusLevel,
     activeTopicId,
     setActiveTopicId,
     deepLens,
@@ -254,27 +253,9 @@ export function DeepDiveView() {
         })}
       </div>
 
-      {/* Level Pills (synced directly with global focusLevel!) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[var(--border-subtle)]">
-        <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5 text-xs">
-          {LEVEL_ORDER.map((l) => (
-            <button
-              key={l}
-              type="button"
-              onClick={() => setFocusLevel(l)}
-              className={`px-2.5 py-1.5 rounded-lg font-bold cursor-pointer transition-colors ${
-                focusLevel === l
-                  ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {LEVEL_LABELS[l].tag}
-            </button>
-          ))}
-        </div>
-
-        {/* Show Essay / STE-100+ switcher ONLY at L2+ */}
-        {showAdvancedChrome && (
+      {/* Show Essay / STE-100+ switcher ONLY at L2+ */}
+      {showAdvancedChrome && (
+        <div className="flex flex-wrap items-center justify-end gap-2 pb-4 border-b border-[var(--border-subtle)]">
           <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-0.5 text-xs">
             {([
               { id: 'levels' as const, label: `${lv.tag} Guide` },
@@ -295,8 +276,8 @@ export function DeepDiveView() {
               </button>
             ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* DEFAULT: BREATHABLE FOCUSED LEVEL GUIDE (16px magazine style, zero card clutter) */}
       {effectiveLens === 'levels' && (

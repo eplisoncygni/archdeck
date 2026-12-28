@@ -19,6 +19,7 @@ export function QuizView() {
     pendingQuizLaunch,
     clearPendingQuiz,
     openDeepDive,
+    setActiveTab,
   } = useArchDeck();
 
   const [mode, setMode] = useState<QuizMode | null>(null);
@@ -245,20 +246,28 @@ export function QuizView() {
               {promotedBanner}
             </div>
           )}
+          {doneCount - score > 0 && mode !== 'contrast' && (
+            <p className="text-xs text-[var(--text-muted)]">
+              {doneCount - score} missed — queued for Weak-Spot Review.
+            </p>
+          )}
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={() => setMode(null)}
-              className="flex-1 py-3 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] text-sm font-semibold text-[var(--text-primary)] cursor-pointer"
+              onClick={() => startMode(mode)}
+              className="flex-1 py-3 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] text-sm font-semibold text-[var(--text-primary)] cursor-pointer hover:border-[var(--accent)] transition-colors"
             >
-              Back
+              Run Again
             </button>
             <button
               type="button"
-              onClick={() => startMode(mode)}
-              className="flex-1 py-3 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] text-sm font-bold cursor-pointer"
+              onClick={() => {
+                setMode(null);
+                setActiveTab('feed');
+              }}
+              className="flex-1 py-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-sm font-bold cursor-pointer transition-colors"
             >
-              Run Again
+              Done
             </button>
           </div>
         </div>

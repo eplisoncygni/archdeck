@@ -60,8 +60,8 @@ interface ArchDeckContextValue {
   activeVocabTerm: VocabTerm | null;
   openVocab: (term: VocabTerm) => void;
   closeVocab: () => void;
-  levelSheetOpen: boolean;
-  setLevelSheetOpen: (open: boolean) => void;
+  progressOpen: boolean;
+  setProgressOpen: (open: boolean) => void;
   settingsOpen: boolean;
   setSettingsOpen: (open: boolean) => void;
 
@@ -117,7 +117,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
   const [pendingQuizLaunch, setPendingQuizLaunch] = useState<ArchDeckContextValue['pendingQuizLaunch']>(null);
 
   const [activeVocabTerm, setActiveVocabTerm] = useState<VocabTerm | null>(null);
-  const [levelSheetOpen, setLevelSheetOpen] = useState(false);
+  const [progressOpen, setProgressOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   // Sync theme to document root + meta theme-color
@@ -492,8 +492,8 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         activeVocabTerm,
         openVocab: setActiveVocabTerm,
         closeVocab: () => setActiveVocabTerm(null),
-        levelSheetOpen,
-        setLevelSheetOpen,
+        progressOpen,
+        setProgressOpen,
         settingsOpen,
         setSettingsOpen,
         toggleTheme,
