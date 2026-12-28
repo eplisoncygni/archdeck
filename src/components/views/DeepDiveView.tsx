@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { ArrowRight, CheckCircle2, ChevronDown, Circle, Columns2, Maximize2, Search, X } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, Circle, Columns2, Maximize2, Search, X } from 'lucide-react';
 import { ACTIVE_MAX_MODULE, useArchDeck } from '../../context/ArchDeckContext';
 import { ALL_TOPICS, ALL_VOCAB, TOPIC_MAP } from '../../data/content';
 import { LEVEL_LABELS, LEVEL_ORDER, type DeepLens } from '../../types/archdeck';
@@ -27,6 +27,7 @@ export function DeepDiveView() {
   const [lexQuery, setLexQuery] = useState('');
   const [showAllLex, setShowAllLex] = useState(false);
   const [topicPickerOpen, setTopicPickerOpen] = useState(false);
+  const readerScrollRef = useRef<HTMLDivElement>(null);
 
   const activeTopics = useMemo(() => ALL_TOPICS.filter((t) => t.moduleId <= ACTIVE_MAX_MODULE), []);
   const activeModules = useMemo(() => {
@@ -104,6 +105,23 @@ export function DeepDiveView() {
 
   const currentTopicStatus = getTopicProgress(topic.id).levelMastery[focusLevel];
   const topicCleanTitle = topic.title.split('(')[0].trim();
+
+  const currentModuleTopics = useMemo(
+    () => activeTopics.filter((t) => t.moduleId === topic.moduleId),
+    [activeTopics, topic.moduleId]
+  );
+  const currentModuleIdx = currentModuleTopics.findIndex((t) => t.id === topic.id);
+  const prevTopic = currentModuleIdx > 0 ? currentModuleTopics[currentModuleIdx - 1] : null;
+  const nextTopic =
+    currentModuleIdx >= 0 && currentModuleIdx < currentModuleTopics.length - 1
+      ? currentModuleTopics[currentModuleIdx + 1]
+      : null;
+
+  const jumpToTopic = (topicId: string) => {
+    setActiveTopicId(topicId);
+    setSelectedPatternIdx(0);
+    readerScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const topicPickerSheet = topicPickerOpen ? (
     <div
@@ -425,6 +443,32 @@ export function DeepDiveView() {
           ))}
         </div>
       )}
+      {/* Minimal Icon-Only Module Chapter Stepper */}
+      <div className="pt-4 border-t border-[var(--border-subtle)] flex items-center justify-between gap-4">
+        <button
+          type="button"
+          disabled={!prevTopic}
+          onClick={() => prevTopic && jumpToTopic(prevTopic.id)}
+          aria-label={prevTopic ? `Previous topic: ${prevTopic.title}` : 'First topic in module'}
+          className="w-12 h-11 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-primary)] flex items-center justify-center transition-colors cursor-pointer hover:border-[var(--accent)] disabled:opacity-30 disabled:cursor-default disabled:hover:border-[var(--border)]"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+
+        <span className="text-xs font-semibold text-[var(--text-muted)] tabular-nums">
+          {currentModuleIdx + 1} / {currentModuleTopics.length}
+        </span>
+
+        <button
+          type="button"
+          disabled={!nextTopic}
+          onClick={() => nextTopic && jumpToTopic(nextTopic.id)}
+          aria-label={nextTopic ? `Next topic: ${nextTopic.title}` : 'Last topic in module'}
+          className="w-12 h-11 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-primary)] flex items-center justify-center transition-colors cursor-pointer hover:border-[var(--accent)] disabled:opacity-30 disabled:cursor-default disabled:hover:border-[var(--border)]"
+        >
+          <ArrowRight className="w-5 h-5" />
+        </button>
+      </div>
     </article>
   );
 
@@ -487,7 +531,7 @@ export function DeepDiveView() {
     return (
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {subBar}
-        <div className="flex-1 min-h-0 overflow-y-auto arch-scroll px-4 sm:px-8 py-6">
+        <div ref={readerScrollRef} className="flex-1 min-h-0 overflow-y-auto arch-scroll px-4 sm:px-8 py-6">
           {articleBody}
         </div>
         {topicPickerSheet}
@@ -500,7 +544,7 @@ export function DeepDiveView() {
       {subBar}
       <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden">
         <div className="h-full max-w-6xl mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 md:grid-cols-12 md:gap-7 gap-6">
-          <div className="md:col-span-7 md:overflow-y-auto md:arch-scroll md:pr-2 md:pb-8 min-w-0">
+          <div ref={readerScrollRef} className="md:col-span-7 md:overflow-y-auto md:arch-scroll md:pr-2 md:pb-8 min-w-0">
             {articleBody}
           </div>
           <div className="md:col-span-5 md:overflow-y-auto md:arch-scroll md:pl-1 md:pb-8 min-w-0 pb-6">
