@@ -191,16 +191,19 @@ export async function pushToCloud(
   endpoint: string,
   syncKey: string,
   state: PersistedState,
-  updatedAt: number = Date.now()
+  updatedAt: number = Date.now(),
+  keepalive: boolean = false
 ): Promise<PushResult> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return { status: 'offline' };
   }
   try {
+    const body = JSON.stringify({ state, updatedAt });
     const res = await fetch(`${normalizeEndpoint(endpoint)}/sync/${syncKey}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ state, updatedAt }),
+      body,
+      keepalive: Boolean(keepalive && body.length < 60_000),
     });
     if (!res.ok) return { status: 'error', error: `Server returned HTTP ${res.status}` };
     return { status: 'ok', updatedAt };

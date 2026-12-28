@@ -155,7 +155,8 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const stateRef = useRef(state);
   const localMutationRef = useRef(0);
-  const pushTimerRef = useRef<number | null>(null);
+  const dirtyRef = useRef(false);
+  const syncKeyRef = useRef<string | null>(null);
   const autoPulledRef = useRef(false);
   stateRef.current = state;
 
@@ -240,35 +241,68 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
 
   const updateAndPersist = (updater: (prev: PersistedState) => PersistedState) => {
     localMutationRef.current = Date.now();
+    dirtyRef.current = true;
     setState((prev) => {
       const next = updater(prev);
       void persistState(next);
       return next;
     });
-    if (syncConfig) {
-      if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
-      pushTimerRef.current = window.setTimeout(() => {
-        void (async () => {
-          setSyncStatus('syncing');
-          const key = await deriveSyncKey(syncConfig.email, syncConfig.pin);
-          const res = await pushToCloud(syncConfig.endpoint, key, stateRef.current, localMutationRef.current);
-          if (res.status === 'ok') {
-            const updatedCfg = { ...syncConfig, lastSyncedAt: res.updatedAt ?? Date.now() };
-            saveSyncConfig(updatedCfg);
-            setSyncConfig(updatedCfg);
-            setSyncStatus('synced');
-            setSyncMessage('Synced just now');
-          } else if (res.status === 'offline') {
-            setSyncStatus('offline');
-            setSyncMessage('Offline — will sync when online');
-          } else {
-            setSyncStatus('error');
-            setSyncMessage(res.error || 'Sync failed');
-          }
-        })();
-      }, 2500);
-    }
   };
+
+  // Pre-compute the SHA-256 sync key so visibilitychange/pagehide can flush synchronously
+  useEffect(() => {
+    if (!syncConfig) {
+      syncKeyRef.current = null;
+      return;
+    }
+    let cancelled = false;
+    void deriveSyncKey(syncConfig.email, syncConfig.pin).then((key) => {
+      if (!cancelled) syncKeyRef.current = key;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [syncConfig]);
+
+  // Write-batching flush: 1 KV write on app switch / lock, every 30 min, or manual Sync Now
+  useEffect(() => {
+    if (!syncConfig) return;
+
+    const flushDirtySync = (useKeepalive: boolean) => {
+      if (!dirtyRef.current || !syncKeyRef.current) return;
+      dirtyRef.current = false;
+      const key = syncKeyRef.current;
+      const ts = localMutationRef.current || Date.now();
+      void pushToCloud(syncConfig.endpoint, key, stateRef.current, ts, useKeepalive).then((res) => {
+        if (res.status === 'ok') {
+          const updatedCfg = { ...syncConfig, lastSyncedAt: res.updatedAt ?? ts };
+          saveSyncConfig(updatedCfg);
+          setSyncConfig(updatedCfg);
+          setSyncStatus('synced');
+          setSyncMessage('Synced');
+        } else {
+          dirtyRef.current = true;
+          setSyncStatus(res.status === 'offline' ? 'offline' : 'error');
+          setSyncMessage(res.error || 'Will retry on next sync');
+        }
+      });
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushDirtySync(true);
+    };
+    const onPageHide = () => flushDirtySync(true);
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageHide);
+    const intervalId = window.setInterval(() => flushDirtySync(false), 30 * 60 * 1000);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onPageHide);
+      window.clearInterval(intervalId);
+    };
+  }, [syncConfig]);
 
   const runSyncCycle = async (cfg: CloudSyncConfig): Promise<{ ok: boolean; message: string }> => {
     setSyncStatus('syncing');
@@ -311,6 +345,8 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
     }
 
     const updatedCfg: CloudSyncConfig = { ...cfg, lastSyncedAt: pushed.updatedAt ?? now };
+    dirtyRef.current = false;
+    syncKeyRef.current = key;
     saveSyncConfig(updatedCfg);
     setSyncConfig(updatedCfg);
     setSyncStatus('synced');
@@ -337,7 +373,8 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
   };
 
   const disconnectCloudSync = () => {
-    if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+    dirtyRef.current = false;
+    syncKeyRef.current = null;
     saveSyncConfig(null);
     setSyncConfig(null);
     setSyncStatus('idle');
