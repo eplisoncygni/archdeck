@@ -285,27 +285,47 @@ export function FeedView() {
   const hasPoison = !isSimpleMode && Boolean(question.poisonFollowUp);
   const cleanTitle = topic.title.split('(')[0].trim();
 
-  const feedArrowBar = (
-    <div className="pt-2 flex items-center justify-between gap-4">
+  const feedStep1Bar = (
+    <div className="flex items-center gap-2">
       <button
         type="button"
         disabled={activeFeedIndex <= 0}
         onClick={() => setActiveFeedIndex(Math.max(0, activeFeedIndex - 1))}
         aria-label="Previous card"
-        className="w-12 h-11 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-primary)] flex items-center justify-center transition-colors cursor-pointer hover:border-[var(--accent)] disabled:opacity-30 disabled:cursor-default disabled:hover:border-[var(--border)]"
+        title="Previous card"
+        className="w-12 h-12 shrink-0 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-primary)] flex items-center justify-center transition-colors cursor-pointer hover:border-[var(--accent)] disabled:opacity-30 disabled:cursor-default disabled:hover:border-[var(--border)]"
       >
         <ArrowLeft className="w-5 h-5" />
       </button>
 
-      <span className="text-xs font-semibold text-[var(--text-muted)] tabular-nums">
-        {activeFeedIndex + 1} / {cardIds.length}
-      </span>
+      <button
+        type="button"
+        onClick={() => openDeepDive(topic.id, 'levels')}
+        aria-label="Open Deep Dive"
+        title="Deep Dive"
+        className="flex-1 h-12 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--accent)] text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+      >
+        <BookOpen className="w-5 h-5 shrink-0" />
+        <span className="hidden sm:inline text-sm font-semibold">Deep Dive</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setStep(2)}
+        aria-label="Test yourself"
+        title="Test"
+        className="flex-1 h-12 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+      >
+        <Zap className="w-5 h-5 shrink-0" />
+        <span className="hidden sm:inline text-sm font-bold">Test</span>
+      </button>
 
       <button
         type="button"
         onClick={() => setActiveFeedIndex(activeFeedIndex + 1)}
         aria-label={activeFeedIndex + 1 >= cardIds.length ? 'Finish deck' : 'Next card'}
-        className="w-12 h-11 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-primary)] flex items-center justify-center transition-colors cursor-pointer hover:border-[var(--accent)]"
+        title="Next card"
+        className="w-12 h-12 shrink-0 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--accent)] text-[var(--text-primary)] flex items-center justify-center transition-colors cursor-pointer"
       >
         <ArrowRight className="w-5 h-5" />
       </button>
@@ -464,23 +484,7 @@ export function FeedView() {
           {/* Bottom-Third One-Thumb Action Area */}
           <div className="space-y-2.5 pb-2">
             {step === 1 ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setStep(2)}
-                  className="w-full py-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-base font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
-                >
-                  <Zap className="w-4 h-4" /> Test
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openDeepDive(topic.id, 'levels')}
-                  className="w-full py-2.5 rounded-xl text-sm font-semibold text-[var(--text-muted)] hover:text-[var(--accent-text)] flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <BookOpen className="w-4 h-4" /> Deep Dive
-                </button>
-                {feedArrowBar}
-              </>
+              feedStep1Bar
             ) : (
               <>
                 <div className="space-y-2.5">
@@ -670,31 +674,15 @@ export function FeedView() {
   let controlsPane: React.ReactNode = null;
   if (step === 1) {
     controlsPane = (
-      <div className="space-y-2.5">
+      <div className="space-y-2">
+        {feedStep1Bar}
         <button
           type="button"
-          onClick={() => setStep(2)}
-          className="w-full py-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-base font-bold flex items-center justify-center gap-2 cursor-pointer"
+          onClick={() => launchQuiz('gate', topic.id)}
+          className="w-full py-2 rounded-xl text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--accent-text)] cursor-pointer transition-colors"
         >
-          <Zap className="w-4 h-4" /> Test
+          Test out on {lv.tag} →
         </button>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => launchQuiz('gate', topic.id)}
-            className="py-2.5 px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-primary)] cursor-pointer"
-          >
-            Test out on {lv.tag}
-          </button>
-          <button
-            type="button"
-            onClick={() => openDeepDive(topic.id, 'levels')}
-            className="py-2.5 px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-primary)] flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <BookOpen className="w-3.5 h-3.5" /> Deep Dive
-          </button>
-        </div>
-        {feedArrowBar}
       </div>
     );
   } else if (step === 2) {
