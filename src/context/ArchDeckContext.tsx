@@ -28,9 +28,9 @@ import {
   requestPersistentStorage,
 } from '../lib/storage';
 
-export const PILOT_VERSION = 4;
-export const PILOT_MODULE_ONLY = true;
-export const ACTIVE_MAX_MODULE = 2;
+export const PILOT_VERSION = 5;
+export const PILOT_MODULE_ONLY = false;
+export const ACTIVE_MAX_MODULE = 8;
 
 function getFeedBatchSize(moduleFilter: number | null): number {
   if (moduleFilter !== null) {

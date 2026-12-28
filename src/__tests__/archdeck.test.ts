@@ -111,19 +111,16 @@ describe('ArchDeck Learning Engine, Streak Freeze & SM-2', () => {
     expect(sm2Miss.nextReviewDate).toBe('2026-12-27');
   });
 
-  it('gives all 11 Modules 1–2 pilot topics >=3 questions at every level with short L0 options', () => {
-    const m1 = ALL_TOPICS.filter((t) => t.moduleId === 1);
-    const m2 = ALL_TOPICS.filter((t) => t.moduleId === 2);
-    expect(m1.length).toBe(4);
-    expect(m2.length).toBe(7);
-    for (const t of [...m1, ...m2]) {
+  it('gives all 55 topics (Modules 1–8) >=3 questions at every level with short L0 options', () => {
+    expect(ALL_TOPICS.length).toBe(55);
+    for (const t of ALL_TOPICS) {
       for (const lvl of LEVEL_ORDER) {
         const qs = t.questions.filter((q) => q.level === lvl);
-        expect(qs.length).toBeGreaterThanOrEqual(3);
+        expect(qs.length, `${t.id}:${lvl}`).toBeGreaterThanOrEqual(3);
       }
       for (const q of t.questions.filter((x) => x.level === 'layman')) {
         for (const opt of q.options) {
-          expect(opt.length).toBeLessThanOrEqual(78);
+          expect(opt.length, `${q.id}`).toBeLessThanOrEqual(78);
         }
       }
     }

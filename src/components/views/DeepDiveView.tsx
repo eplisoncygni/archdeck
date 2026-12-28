@@ -139,7 +139,7 @@ export function DeepDiveView() {
           <div>
             <h3 className="text-base font-bold text-[var(--text-primary)]">Choose a Guide</h3>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              Reading strictly at {lv.short} across Modules 1–{ACTIVE_MAX_MODULE}.
+              Reading strictly at {lv.short} across all {ACTIVE_MAX_MODULE} modules.
             </p>
           </div>
           <button

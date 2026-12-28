@@ -11,6 +11,23 @@ import {
 } from './wave1-overlay.mjs';
 import { MODULE1_PILOT_QUESTIONS } from './module1-pilot-bank.mjs';
 import { MODULE2_PILOT_QUESTIONS } from './module2-pilot-bank.mjs';
+import { MODULE3_QUESTIONS } from './module3-bank.mjs';
+import { MODULE4_QUESTIONS } from './module4-bank.mjs';
+import { MODULE5_QUESTIONS } from './module5-bank.mjs';
+import { MODULE6_QUESTIONS } from './module6-bank.mjs';
+import { MODULE7_QUESTIONS } from './module7-bank.mjs';
+import { MODULE8_QUESTIONS } from './module8-bank.mjs';
+
+const MODULE_BANKS = {
+  1: MODULE1_PILOT_QUESTIONS,
+  2: MODULE2_PILOT_QUESTIONS,
+  3: MODULE3_QUESTIONS,
+  4: MODULE4_QUESTIONS,
+  5: MODULE5_QUESTIONS,
+  6: MODULE6_QUESTIONS,
+  7: MODULE7_QUESTIONS,
+  8: MODULE8_QUESTIONS,
+};
 
 const ROOT = process.cwd();
 const RAW_TOPICS_DIR = path.join(ROOT, 'scripts/raw/topics');
@@ -574,23 +591,17 @@ async function main() {
         };
       });
 
-      // Merge Questions: Module 1 & 2 pilot banks + Wave-1 handcrafted + de-biased upstream + derived fallback
+      // Merge Questions: Handcrafted Module 1–8 banks + Wave-1 L2–L4 + de-biased upstream + derived top-up
       const qList = [];
-      if (moduleId === 1) {
-        const m1ForTopic = MODULE1_PILOT_QUESTIONS.filter((q) => q.topicId === meta.id).map((q) => ({
-          ...q,
-          source: 'wave1',
-        }));
-        qList.push(...m1ForTopic);
-      } else if (moduleId === 2) {
-        const m2ForTopic = MODULE2_PILOT_QUESTIONS.filter((q) => q.topicId === meta.id).map((q) => ({
-          ...q,
-          source: 'wave1',
-        }));
-        qList.push(...m2ForTopic);
+      const modBank = MODULE_BANKS[moduleId];
+      if (modBank) {
+        const modForTopic = modBank
+          .filter((q) => q.topicId === meta.id)
+          .map((q) => ({ ...q, source: 'wave1' }));
+        qList.push(...modForTopic);
       }
       const w1ForTopic = WAVE1_QUESTIONS.filter(
-        (q) => q.topicId === meta.id && !(moduleId <= 2 && (q.level === 'layman' || q.level === 'intern'))
+        (q) => q.topicId === meta.id && !(modBank && (q.level === 'layman' || q.level === 'intern'))
       ).map((q) => ({
         ...q,
         source: 'wave1',
@@ -728,6 +739,141 @@ async function main() {
           source: 'derived',
           version: 1,
         });
+      }
+
+      // Top up L2 (junior), L3 (senior), and L4 (staff) so EVERY topic has >= 3 questions per level
+      const countAtLevel = (lvl) => qList.filter((q) => q.level === lvl).length;
+      const topUpAngles = ['problem', 'flow', 'failure'];
+      const topUpCandidates = [];
+
+      // Candidate 1+: STE-100 terms (for junior/senior)
+      topicTerms.forEach((term, ti) => {
+        if (!term?.term || !term?.definition) return;
+        topUpCandidates.push({
+          pool: 'junior',
+          id: `${meta.id}-top-l2-t${ti}`,
+          angle: topUpAngles[ti % 3],
+          prompt: `In a production ${raw.title} design, what does "${term.term}" describe?`,
+          correct: truncateClean(term.definition, 112),
+          distractorPool: [...topicTerms.filter((t) => t.term !== term.term).map((t) => t.definition), ...allTermDefs],
+          explanation: `${term.term}: ${term.definition}`,
+          hint: raw.levels?.layman?.analogy || essay.analogy,
+        });
+      });
+
+      // Candidate 2+: Trade-off matrix best use cases (for junior)
+      (tradeoffMatrix || []).forEach((row, ri) => {
+        if (!row?.strategy || !row?.bestUseCase) return;
+        topUpCandidates.push({
+          pool: 'junior',
+          id: `${meta.id}-top-l2-m${ri}`,
+          angle: topUpAngles[(ri + 1) % 3],
+          prompt: `When is "${row.strategy}" the best fit in ${raw.title}?`,
+          correct: truncateClean(row.bestUseCase, 112),
+          distractorPool: [...tradeoffMatrix.filter((_, idx) => idx !== ri).map((r) => r.bestUseCase), ...allSummaries],
+          explanation: `${row.strategy} works best for: ${row.bestUseCase}`,
+          hint: raw.levels?.layman?.analogy || essay.analogy,
+        });
+      });
+
+      // Candidate 3+: Anti-patterns & interview traps (for senior)
+      (raw.designPattern?.antiPatterns || []).forEach((ap, ai) => {
+        if (!ap?.name || !ap?.desc) return;
+        topUpCandidates.push({
+          pool: 'senior',
+          id: `${meta.id}-top-l3-ap${ai}`,
+          angle: 'failure',
+          prompt: `Which failure comes from the "${ap.name}" pitfall in ${raw.title}?`,
+          correct: truncateClean(ap.desc, 112),
+          distractorPool: allSummaries,
+          explanation: `${ap.name}: ${ap.desc}`,
+          hint: raw.levels?.layman?.analogy || essay.analogy,
+        });
+      });
+      (raw.interviewPlaybook?.traps || []).forEach((tr, ti) => {
+        if (!tr?.question || !tr?.answer) return;
+        topUpCandidates.push({
+          pool: 'senior',
+          id: `${meta.id}-top-l3-tr${ti}`,
+          angle: topUpAngles[ti % 3],
+          prompt: truncateClean(tr.question, 130),
+          correct: truncateClean(tr.answer, 112),
+          distractorPool: allSummaries,
+          explanation: truncateClean(tr.answer, 180),
+          hint: raw.levels?.layman?.analogy || essay.analogy,
+        });
+      });
+
+      // Candidate 4+: Scale-cliff & pass3/pass4 rules (for staff)
+      if (scaleCliff?.breaksAt) {
+        topUpCandidates.push({
+          pool: 'staff',
+          id: `${meta.id}-top-l4-break`,
+          angle: 'failure',
+          prompt: `At scale, where does a basic "${raw.title}" setup typically hit its cliff?`,
+          correct: truncateClean(scaleCliff.breaksAt, 112),
+          distractorPool: allSummaries,
+          explanation: `${scaleCliff.breaksAt} — fix: ${scaleCliff.faangMove}`,
+          hint: scaleCliff.faangMove,
+        });
+      }
+      if (scaleCliff?.faangMove) {
+        topUpCandidates.push({
+          pool: 'staff',
+          id: `${meta.id}-top-l4-move`,
+          angle: 'flow',
+          prompt: `Which Staff-level move relieves the scale bottleneck in "${raw.title}"?`,
+          correct: truncateClean(scaleCliff.faangMove, 112),
+          distractorPool: allSummaries,
+          explanation: scaleCliff.faangMove,
+          hint: raw.levels?.layman?.analogy || essay.analogy,
+        });
+      }
+      const staffRules = [
+        ...(raw.ste100?.pass4?.sections?.flatMap((s) => s.rules || s.steps || []) || []),
+        ...(raw.ste100?.pass3?.sections?.flatMap((s) => s.rules || s.steps || []) || []),
+      ].filter((r) => typeof r === 'string' && r.length > 20);
+      staffRules.forEach((rule, si) => {
+        topUpCandidates.push({
+          pool: 'staff',
+          id: `${meta.id}-top-l4-r${si}`,
+          angle: topUpAngles[si % 3],
+          prompt: `Which operational rule keeps "${raw.title}" resilient at large scale?`,
+          correct: truncateClean(rule, 112),
+          distractorPool: allSummaries,
+          explanation: truncateClean(rule, 180),
+          hint: scaleCliff.faangMove,
+        });
+      });
+
+      const usedPrompts = new Set(qList.map((q) => q.prompt.toLowerCase()));
+      for (const lvl of ['junior', 'senior', 'staff']) {
+        const pool = [
+          ...topUpCandidates.filter((c) => c.pool === lvl),
+          ...topUpCandidates.filter((c) => c.pool !== lvl),
+        ];
+        for (const cand of pool) {
+          if (countAtLevel(lvl) >= 3) break;
+          const pKey = cand.prompt.toLowerCase();
+          if (usedPrompts.has(pKey)) continue;
+          const wrongs = buildBalancedWrongOptions(cand.correct, cand.distractorPool, `${cand.id}-${lvl}`);
+          if (wrongs.length < 3) continue;
+          usedPrompts.add(pKey);
+          qList.push({
+            id: `${cand.id}-${lvl}`,
+            topicId: meta.id,
+            level: lvl,
+            angle: cand.angle,
+            kind: 'standard',
+            prompt: cand.prompt,
+            options: [cand.correct, ...wrongs],
+            correctIndex: 0,
+            explanation: cand.explanation,
+            laymanHint: truncateClean(cand.hint || cand.explanation, 220),
+            source: 'derived',
+            version: 5,
+          });
+        }
       }
 
       // Apply deterministic balanced shuffling across ALL MCQ questions

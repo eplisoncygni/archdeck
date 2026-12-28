@@ -36,7 +36,7 @@ export function QuizView() {
   const lv = LEVEL_LABELS[focusLevel];
   const isLayman = focusLevel === 'layman';
 
-  // Strictly scoped to Modules 1–2 Pilot + focusLevel!
+  // Strictly scoped to active modules + focusLevel!
   const levelPool = useMemo(
     () =>
       ALL_TOPICS.filter((t) => t.moduleId <= ACTIVE_MAX_MODULE).flatMap((t) =>
@@ -209,7 +209,7 @@ export function QuizView() {
         <div className="max-w-3xl mx-auto space-y-5">
           <div>
             <div className="text-xs font-bold uppercase tracking-wider" style={{ color: lv.colorVar }}>
-              Showing {lv.short} Only · Modules 1–{ACTIVE_MAX_MODULE} Pilot
+              Showing {lv.short} Only · All {ACTIVE_MAX_MODULE} Modules
             </div>
             <h1 className="text-2xl font-bold text-[var(--text-primary)] mt-1">Practice Quiz</h1>
             <p className="text-base text-[var(--text-muted)] mt-1">

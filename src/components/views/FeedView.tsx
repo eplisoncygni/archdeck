@@ -215,7 +215,7 @@ export function FeedView() {
               <h1 className="text-xl font-bold text-[var(--text-primary)]">You’re Caught Up for Today</h1>
               <p className="text-sm text-[var(--text-muted)]">
                 Finished {completedSet.size} {lv.short} card{completedSet.size === 1 ? '' : 's'} in{' '}
-                {selectedModule ? selectedModule.title : 'Modules 1–2'}.
+                {selectedModule ? selectedModule.title : 'All Modules'}.
               </p>
             </div>
 
@@ -271,7 +271,7 @@ export function FeedView() {
               }
               className="w-full py-3 px-4 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
             >
-              Browse {selectedModule ? selectedModule.shortTitle : 'Modules 1–2'} {lv.tag} Guides →
+              Browse {selectedModule ? selectedModule.shortTitle : 'All'} {lv.tag} Guides →
             </button>
           </div>
           </div>
