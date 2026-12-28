@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, CheckCircle2, Columns2, Maximize2, Search } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ChevronDown, Circle, Columns2, Maximize2, Search, X } from 'lucide-react';
 import { ACTIVE_MAX_MODULE, useArchDeck } from '../../context/ArchDeckContext';
 import { ALL_TOPICS, ALL_VOCAB, TOPIC_MAP } from '../../data/content';
 import { LEVEL_LABELS, LEVEL_ORDER, type DeepLens } from '../../types/archdeck';
@@ -26,6 +26,7 @@ export function DeepDiveView() {
   const [selectedPatternIdx, setSelectedPatternIdx] = useState(0);
   const [lexQuery, setLexQuery] = useState('');
   const [showAllLex, setShowAllLex] = useState(false);
+  const [topicPickerOpen, setTopicPickerOpen] = useState(false);
 
   const activeTopics = useMemo(() => ALL_TOPICS.filter((t) => t.moduleId <= ACTIVE_MAX_MODULE), []);
   const activeModules = useMemo(() => {
@@ -65,21 +66,20 @@ export function DeepDiveView() {
     return list.slice(0, 48);
   }, [lexQuery, focusLevel, showAllLex, topic.id]);
 
-  // Minimal sub-nav bar
-  const subBar = (
-    <div className="shrink-0 px-3.5 sm:px-6 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-app)] flex items-center justify-between gap-2 overflow-x-auto">
+  // Minimal sub-nav bar (hidden completely at L0 for pure distraction-free reading)
+  const subBar = !isLayman ? (
+    <div className="shrink-0 px-3.5 sm:px-6 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-app)] flex items-center justify-between gap-2">
       <div className="flex items-center gap-1.5 shrink-0">
         {([
           { id: 'reader' as const, label: `${lv.tag} Guide` },
-          { id: 'tree' as const, label: 'Topics (M1–M2)' },
-          ...(!isLayman ? [{ id: 'lexicon' as const, label: 'Key Words' }] : []),
+          { id: 'lexicon' as const, label: 'Key Words' },
         ]).map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setDeepSubTab(tab.id)}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
-              deepSubTab === tab.id
+              (deepSubTab === 'tree' ? 'reader' : deepSubTab) === tab.id
                 ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
                 : 'bg-[var(--bg-card)] border border-[var(--border)] text-[var(--text-secondary)]'
             }`}
@@ -89,7 +89,7 @@ export function DeepDiveView() {
         ))}
       </div>
 
-      {deepSubTab === 'reader' && showAdvancedChrome && (
+      {deepSubTab !== 'lexicon' && showAdvancedChrome && (
         <button
           type="button"
           onClick={() => setDeepZen(!deepZen)}
@@ -100,76 +100,94 @@ export function DeepDiveView() {
         </button>
       )}
     </div>
-  );
+  ) : null;
 
-  // --- SUB-TAB: MODULES 1–2 TOPICS ---
-  if (deepSubTab === 'tree') {
-    const masteredCount = activeTopics.filter((t) => getTopicProgress(t.id).levelMastery[focusLevel].mastered).length;
-    return (
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {subBar}
-        <div className="flex-1 overflow-y-auto arch-scroll px-4 sm:px-6 py-6">
-          <div className="max-w-3xl mx-auto space-y-6">
-            <div>
-              <div className="text-xs font-bold uppercase tracking-wider" style={{ color: lv.colorVar }}>
-                {lv.short} Progress · {masteredCount} / {activeTopics.length} mastered
-              </div>
-              <h1 className="text-2xl font-bold text-[var(--text-primary)] mt-1">Modules 1–2 Guides</h1>
-              <p className="text-base text-[var(--text-muted)] mt-1">
-                Pick any topic below to read its {lv.short} guide.
-              </p>
-            </div>
+  const currentTopicStatus = getTopicProgress(topic.id).levelMastery[focusLevel];
+  const topicCleanTitle = topic.title.split('(')[0].trim();
 
-            {activeModules.map((mod) => (
-              <section key={mod.id} className="space-y-3">
-                <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                  {mod.title}
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {mod.topics.map((t, idx) => {
-                    const st = getTopicProgress(t.id).levelMastery[focusLevel];
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => {
-                          setActiveTopicId(t.id);
-                          setSelectedPatternIdx(0);
-                          setDeepSubTab('reader');
-                        }}
-                        className="arch-card text-left rounded-2xl p-4 hover:border-[var(--accent)] cursor-pointer transition-colors space-y-2"
-                      >
-                        <div className="flex items-center justify-between text-xs font-semibold">
-                          <span className="text-[var(--accent-text)]">
-                            {mod.id}.{idx + 1}
-                          </span>
-                          <span className="flex items-center gap-1 tabular-nums text-[var(--text-muted)]">
-                            {st.mastered ? (
-                              <>
-                                <CheckCircle2 className="w-4 h-4 text-[var(--emerald-text)]" /> Mastered
-                              </>
-                            ) : (
-                              `${st.streakCount}/3`
-                            )}
-                          </span>
-                        </div>
-                        <div className="text-base font-bold text-[var(--text-primary)] leading-snug">
-                          {t.title.split('(')[0].trim()}
-                        </div>
-                        <div className="text-sm text-[var(--text-secondary)] leading-relaxed">
-                          {t.levels[focusLevel].headline}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
+  const topicPickerSheet = topicPickerOpen ? (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-[var(--backdrop)]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Choose Topic Guide"
+      onClick={() => setTopicPickerOpen(false)}
+    >
+      <div
+        className="w-full max-w-lg max-h-[82dvh] overflow-y-auto arch-scroll rounded-t-2xl sm:rounded-2xl border-t border-x sm:border border-[var(--border)] bg-[var(--bg-card)] p-5 space-y-4 safe-pb anim-in"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="w-10 h-1 rounded-full bg-[var(--border)] mx-auto -mt-1 sm:hidden" />
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="text-base font-bold text-[var(--text-primary)]">Choose a Guide</h3>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">
+              Reading strictly at {lv.short} across Modules 1–{ACTIVE_MAX_MODULE}.
+            </p>
           </div>
+          <button
+            type="button"
+            onClick={() => setTopicPickerOpen(false)}
+            className="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] cursor-pointer"
+            aria-label="Close topic picker"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="space-y-4">
+          {activeModules.map((mod) => (
+            <div key={mod.id} className="space-y-1.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] px-1">
+                {mod.title}
+              </div>
+              <div className="space-y-1.5">
+                {mod.topics.map((t) => {
+                  const st = getTopicProgress(t.id).levelMastery[focusLevel];
+                  const isActive = t.id === topic.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveTopicId(t.id);
+                        setSelectedPatternIdx(0);
+                        setDeepSubTab('reader');
+                        setTopicPickerOpen(false);
+                      }}
+                      className={`w-full text-left px-3.5 py-2.5 rounded-xl border cursor-pointer transition-colors flex items-center justify-between gap-3 ${
+                        isActive
+                          ? 'bg-[var(--accent-soft)] border-[var(--accent)]'
+                          : 'bg-[var(--bg-subtle)] border-[var(--border-subtle)] hover:border-[var(--accent)]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        {st.mastered ? (
+                          <CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--emerald-text)]" />
+                        ) : st.streakCount > 0 ? (
+                          <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-[var(--bg-card)] text-[var(--accent-text)] text-xs font-bold tabular-nums leading-none">
+                            {st.streakCount}/3
+                          </span>
+                        ) : (
+                          <Circle className="w-4 h-4 shrink-0 text-[var(--text-muted)] opacity-50" />
+                        )}
+                        <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                          {t.title.split('(')[0].trim()}
+                        </span>
+                      </span>
+                      {isActive && (
+                        <span className="text-xs font-bold text-[var(--accent-text)] shrink-0">Reading</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
-    );
-  }
+    </div>
+  ) : null;
 
   // --- SUB-TAB: KEY WORDS (Hidden at L0 so L0 stays jargon-free) ---
   if (deepSubTab === 'lexicon' && !isLayman) {
@@ -228,29 +246,25 @@ export function DeepDiveView() {
   // --- SUB-TAB: READER (STRICTLY FOCUSED ON `focusLevel`) ---
   const articleBody = (
     <article className={`space-y-6 ${!showAdvancedChrome || deepZen ? 'max-w-[62ch] mx-auto py-2' : 'max-w-prose'}`}>
-      {/* Quick Modules 1–2 Topic Switcher */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-        {activeTopics.map((t) => {
-          const active = t.id === topic.id;
-          const short = t.title.split('(')[0].split('&')[0].split(',')[0].trim();
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => {
-                setActiveTopicId(t.id);
-                setSelectedPatternIdx(0);
-              }}
-              className={`shrink-0 px-3 py-1 rounded-full border text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
-                active
-                  ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent-text)]'
-                  : 'bg-[var(--bg-card)] border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {short}
-            </button>
-          );
-        })}
+      {/* Compact Topic Picker Pill -> Bottom Sheet */}
+      <div>
+        <button
+          type="button"
+          onClick={() => setTopicPickerOpen(true)}
+          aria-label={`Switch guide, currently ${topicCleanTitle}`}
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text-primary)] cursor-pointer transition-colors max-w-full"
+        >
+          <span className="text-[var(--accent-text)] shrink-0">M{topic.moduleId}</span>
+          <span className="truncate">{topicCleanTitle}</span>
+          {currentTopicStatus.mastered ? (
+            <CheckCircle2 className="w-3.5 h-3.5 text-[var(--emerald-text)] shrink-0" />
+          ) : (
+            <span className="text-[var(--text-muted)] tabular-nums shrink-0">
+              {currentTopicStatus.streakCount}/3
+            </span>
+          )}
+          <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+        </button>
       </div>
 
       {/* Show Essay / STE-100+ switcher ONLY at L2+ */}
@@ -476,6 +490,7 @@ export function DeepDiveView() {
         <div className="flex-1 min-h-0 overflow-y-auto arch-scroll px-4 sm:px-8 py-6">
           {articleBody}
         </div>
+        {topicPickerSheet}
       </div>
     );
   }
@@ -493,6 +508,7 @@ export function DeepDiveView() {
           </div>
         </div>
       </div>
+      {topicPickerSheet}
     </div>
   );
 }

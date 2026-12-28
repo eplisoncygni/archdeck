@@ -210,6 +210,7 @@ export function buildDailyDeck(params: {
   todayKey?: string;
   pilotModuleOnly?: boolean;
   maxModuleId?: number;
+  onlyModuleId?: number | null;
 }): string[] {
   const {
     topics,
@@ -221,13 +222,16 @@ export function buildDailyDeck(params: {
     todayKey = getLocalDateKey(),
     pilotModuleOnly = false,
     maxModuleId,
+    onlyModuleId = null,
   } = params;
 
-  const scopedTopics = maxModuleId
-    ? topics.filter((t) => t.moduleId <= maxModuleId)
-    : pilotModuleOnly
-      ? topics.filter((t) => t.moduleId === 1)
-      : topics;
+  const scopedTopics = onlyModuleId
+    ? topics.filter((t) => t.moduleId === onlyModuleId)
+    : maxModuleId
+      ? topics.filter((t) => t.moduleId <= maxModuleId)
+      : pilotModuleOnly
+        ? topics.filter((t) => t.moduleId === 1)
+        : topics;
   const excluded = new Set(excludeIds);
   const picked: string[] = [];
   const levelQuestions = scopedTopics.flatMap((t) => t.questions.filter((q) => q.level === focusLevel));

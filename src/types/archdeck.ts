@@ -296,6 +296,7 @@ export interface DailySessionState {
   dateKey: string; // YYYY-MM-DD
   focusLevel?: Level;
   pilotVersion?: number;
+  feedModuleFilter?: number | null;
   cardIds: string[]; // fixed sequence for today (+5 appended per bonus batch)
   completedIds: string[];
   bonusBatchesUnlocked: number;
@@ -310,6 +311,7 @@ export interface AppSettings {
   onboardingCompleted: boolean;
   fontScale: 'normal' | 'large';
   showInterviewTab: boolean;
+  feedModuleFilter?: number | null;
 }
 
 export interface PersistedState {

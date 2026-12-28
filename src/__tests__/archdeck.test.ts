@@ -192,4 +192,23 @@ describe('ArchDeck Learning Engine, Streak Freeze & SM-2', () => {
   it('hides the Interview Prep tab by default unless enabled in settings', () => {
     expect(defaultPersistedState().settings.showInterviewTab).toBe(false);
   });
+
+  it('scopes daily deck strictly to a single module when onlyModuleId is set', () => {
+    const deck = buildDailyDeck({
+      topics: ALL_TOPICS,
+      topicProgress: {},
+      questionReviews: {},
+      batchSize: 7,
+      focusLevel: 'layman',
+      maxModuleId: 2,
+      onlyModuleId: 2,
+      todayKey: '2026-12-27',
+    });
+    expect(deck.length).toBe(7);
+    for (const id of deck) {
+      const q = ALL_QUESTIONS.find((x) => x.id === id)!;
+      expect(q.level).toBe('layman');
+      expect(ALL_TOPICS.find((t) => t.id === q.topicId)!.moduleId).toBe(2);
+    }
+  });
 });

@@ -26,6 +26,7 @@ export function defaultPersistedState(): PersistedState {
       onboardingCompleted: false,
       fontScale: 'normal',
       showInterviewTab: false,
+      feedModuleFilter: null,
     },
     topicProgress: {},
     questionReviews: {},

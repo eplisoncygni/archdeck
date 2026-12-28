@@ -37,6 +37,8 @@ interface ArchDeckContextValue {
   todayKey: string;
   focusLevel: Level;
   setFocusLevel: (level: Level) => void;
+  feedModuleFilter: number | null;
+  setFeedModuleFilter: (moduleId: number | null) => void;
   // Navigation & UI state (preserved across fold/unfold!)
   activeTab: TabId;
   setActiveTab: (tab: TabId) => void;
@@ -102,6 +104,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<PersistedState>(() => loadStateSync());
   const todayKey = getLocalDateKey();
   const focusLevel: Level = state.settings.focusLevel || 'layman';
+  const feedModuleFilter: number | null = state.settings.feedModuleFilter ?? null;
   const hydratedRef = useRef(false);
 
   const initialUrl = useMemo(() => readInitialUrlState(), []);
@@ -136,14 +139,15 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  // Ensure today's daily session strictly matches todayKey, focusLevel, and PILOT_VERSION
+  // Ensure today's daily session strictly matches todayKey, focusLevel, PILOT_VERSION, and feedModuleFilter
   useEffect(() => {
     const s = state.dailySession;
     const needsRebuild =
       !s ||
       s.dateKey !== todayKey ||
       s.focusLevel !== focusLevel ||
-      s.pilotVersion !== PILOT_VERSION;
+      s.pilotVersion !== PILOT_VERSION ||
+      (s.feedModuleFilter ?? null) !== feedModuleFilter;
 
     if (needsRebuild) {
       const cardIds = buildDailyDeck({
@@ -155,6 +159,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         todayKey,
         pilotModuleOnly: PILOT_MODULE_ONLY,
         maxModuleId: ACTIVE_MAX_MODULE,
+        onlyModuleId: feedModuleFilter,
       });
       setState((prev) => {
         const next: PersistedState = {
@@ -163,6 +168,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
             dateKey: todayKey,
             focusLevel,
             pilotVersion: PILOT_VERSION,
+            feedModuleFilter,
             cardIds,
             completedIds: [],
             bonusBatchesUnlocked: 0,
@@ -174,7 +180,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
       });
       setActiveFeedIndex(0);
     }
-  }, [todayKey, focusLevel, state.dailySession, state.topicProgress, state.questionReviews, state.settings.dailyGoal]);
+  }, [todayKey, focusLevel, feedModuleFilter, state.dailySession, state.topicProgress, state.questionReviews, state.settings.dailyGoal]);
 
   // Guard Interview tab when disabled in settings (including after import/reset)
   useEffect(() => {
@@ -232,7 +238,12 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
 
     updateAndPersist((prev) => {
       const session = prev.dailySession;
-      const keepDone = session?.dateKey === todayKey && session.focusLevel === newLevel ? session.completedIds : [];
+      const keepDone =
+        session?.dateKey === todayKey &&
+        session.focusLevel === newLevel &&
+        (session.feedModuleFilter ?? null) === feedModuleFilter
+          ? session.completedIds
+          : [];
       const remainingSlots = Math.max(1, prev.settings.dailyGoal - keepDone.length);
       const freshIds = buildDailyDeck({
         topics: ALL_TOPICS,
@@ -244,6 +255,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         todayKey,
         pilotModuleOnly: PILOT_MODULE_ONLY,
         maxModuleId: ACTIVE_MAX_MODULE,
+        onlyModuleId: feedModuleFilter,
       });
 
       return {
@@ -257,6 +269,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
           dateKey: todayKey,
           focusLevel: newLevel,
           pilotVersion: PILOT_VERSION,
+          feedModuleFilter,
           cardIds: [...keepDone, ...freshIds],
           completedIds: keepDone,
           bonusBatchesUnlocked: 0,
@@ -269,6 +282,40 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
     if (newLevel === 'layman' || newLevel === 'intern') {
       setDeepLens('levels');
     }
+  };
+
+  const setFeedModuleFilter = (nextMod: number | null) => {
+    updateAndPersist((prev) => {
+      const cardIds = buildDailyDeck({
+        topics: ALL_TOPICS,
+        topicProgress: prev.topicProgress,
+        questionReviews: prev.questionReviews,
+        batchSize: prev.settings.dailyGoal,
+        focusLevel,
+        todayKey,
+        pilotModuleOnly: PILOT_MODULE_ONLY,
+        maxModuleId: ACTIVE_MAX_MODULE,
+        onlyModuleId: nextMod,
+      });
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          feedModuleFilter: nextMod,
+        },
+        dailySession: {
+          dateKey: todayKey,
+          focusLevel,
+          pilotVersion: PILOT_VERSION,
+          feedModuleFilter: nextMod,
+          cardIds,
+          completedIds: [],
+          bonusBatchesUnlocked: 0,
+          unlockedSummaries: [],
+        },
+      };
+    });
+    setActiveFeedIndex(0);
   };
 
   const completeOnboarding: ArchDeckContextValue['completeOnboarding'] = ({ focusLevel: chosen, dailyGoal, theme }) => {
@@ -288,6 +335,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
       todayKey,
       pilotModuleOnly: PILOT_MODULE_ONLY,
       maxModuleId: ACTIVE_MAX_MODULE,
+      onlyModuleId: feedModuleFilter,
     });
 
     updateAndPersist((prev) => ({
@@ -304,6 +352,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         dateKey: todayKey,
         focusLevel: chosen,
         pilotVersion: PILOT_VERSION,
+        feedModuleFilter,
         cardIds,
         completedIds: [],
         bonusBatchesUnlocked: 0,
@@ -408,6 +457,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         todayKey,
         pilotModuleOnly: PILOT_MODULE_ONLY,
         maxModuleId: ACTIVE_MAX_MODULE,
+        onlyModuleId: feedModuleFilter,
       });
       const nextIds = [...existing, ...more];
       return {
@@ -416,6 +466,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
           dateKey: todayKey,
           focusLevel,
           pilotVersion: PILOT_VERSION,
+          feedModuleFilter,
           cardIds: nextIds,
           completedIds: session?.dateKey === todayKey ? session.completedIds : [],
           bonusBatchesUnlocked: (session?.bonusBatchesUnlocked ?? 0) + 1,
@@ -472,6 +523,8 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         todayKey,
         focusLevel,
         setFocusLevel,
+        feedModuleFilter,
+        setFeedModuleFilter,
         activeTab,
         setActiveTab,
         activeTopicId,
