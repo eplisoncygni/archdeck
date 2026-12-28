@@ -3,6 +3,8 @@ import { defaultPersistedState } from './storage';
 
 const SYNC_CONFIG_KEY = 'archdeck_sync_config_v1';
 
+export const DEFAULT_SYNC_ENDPOINT = 'https://archdeck-sync.eplisoncygni.workers.dev';
+
 export interface CloudSyncConfig {
   endpoint: string; // e.g. https://archdeck-sync.<subdomain>.workers.dev
   email: string;
