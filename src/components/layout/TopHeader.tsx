@@ -20,9 +20,6 @@ export function TopHeader() {
   const topic = TOPIC_MAP[activeTopicId] || ALL_TOPICS[0];
   const progress = getTopicProgress(topic.id);
   const lv = LEVEL_LABELS[focusLevel];
-  const session = state.dailySession;
-  const totalToday = session?.cardIds.length ?? state.settings.dailyGoal;
-  const doneToday = session?.completedIds.length ?? 0;
 
   return (
     <header className="shrink-0 safe-pt px-3.5 sm:px-6 py-2.5 bg-[var(--bg-app)] border-b border-[var(--border-subtle)] z-20">
@@ -50,9 +47,6 @@ export function TopHeader() {
             <BarChart3 className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
             <span>{masteredTotal}/{activeTopics.length}</span>
           </button>
-          <span className="hidden sm:inline-flex px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-secondary)] tabular-nums">
-            {doneToday}/{totalToday}
-          </span>
           <button
             type="button"
             onClick={() => toggleBookmark(topic.id)}

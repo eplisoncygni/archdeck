@@ -481,11 +481,9 @@ export function FeedView() {
             )}
           </div>
 
-          {/* Bottom-Third One-Thumb Action Area */}
-          <div className="space-y-2.5 pb-2">
-            {step === 1 ? (
-              feedStep1Bar
-            ) : (
+          {/* Bottom-Third One-Thumb Action Area (Step 2 quiz options stay with card; Step 1 4-button bar is pinned below) */}
+          {step !== 1 && (
+            <div className="space-y-2.5 pb-2">
               <>
                 <div className="space-y-2.5">
                   {question.options.map((opt, idx) => {
@@ -530,10 +528,15 @@ export function FeedView() {
                   </button>
                 )}
               </>
-            )}
+            </div>
+          )}
+        </div>
+        </div>
+        {step === 1 && (
+          <div className="shrink-0 px-4 sm:px-6 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-app)]">
+            <div className="max-w-[60ch] mx-auto">{feedStep1Bar}</div>
           </div>
-        </div>
-        </div>
+        )}
         {modulePickerSheet}
       </div>
     );
@@ -675,11 +678,10 @@ export function FeedView() {
   if (step === 1) {
     controlsPane = (
       <div className="space-y-2">
-        {feedStep1Bar}
         <button
           type="button"
           onClick={() => launchQuiz('gate', topic.id)}
-          className="w-full py-2 rounded-xl text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--accent-text)] cursor-pointer transition-colors"
+          className="w-full py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:border-[var(--accent)] cursor-pointer transition-colors"
         >
           Test out on {lv.tag} →
         </button>
@@ -867,6 +869,11 @@ export function FeedView() {
           <div className="min-w-0 pb-2 md:self-end md:pb-4">{controlsPane}</div>
         </div>
       </div>
+      {step === 1 && (
+        <div className="shrink-0 px-4 sm:px-6 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-app)]">
+          <div className="max-w-5xl mx-auto">{feedStep1Bar}</div>
+        </div>
+      )}
       {modulePickerSheet}
     </div>
   );

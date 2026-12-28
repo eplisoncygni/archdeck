@@ -28,9 +28,17 @@ import {
   requestPersistentStorage,
 } from '../lib/storage';
 
-export const PILOT_VERSION = 3;
+export const PILOT_VERSION = 4;
 export const PILOT_MODULE_ONLY = true;
 export const ACTIVE_MAX_MODULE = 2;
+
+function getFeedBatchSize(moduleFilter: number | null): number {
+  if (moduleFilter !== null) {
+    const count = ALL_TOPICS.filter((t) => t.moduleId === moduleFilter).length;
+    return count > 0 ? count : 7;
+  }
+  return 7;
+}
 
 interface ArchDeckContextValue {
   state: PersistedState;
@@ -70,7 +78,7 @@ interface ArchDeckContextValue {
   // Domain actions
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
-  completeOnboarding: (opts: { focusLevel: Level; dailyGoal: 5 | 7 | 10; theme: ThemeMode }) => void;
+  completeOnboarding: (opts: { focusLevel: Level; theme: ThemeMode }) => void;
   updateSettings: (partial: Partial<AppSettings>) => void;
   getTopicProgress: (topicId: string) => TopicProgress;
   setTopicActiveLevel: (topicId: string, level: Level) => void;
@@ -154,7 +162,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         topics: ALL_TOPICS,
         topicProgress: state.topicProgress,
         questionReviews: state.questionReviews,
-        batchSize: state.settings.dailyGoal,
+        batchSize: getFeedBatchSize(feedModuleFilter),
         focusLevel,
         todayKey,
         pilotModuleOnly: PILOT_MODULE_ONLY,
@@ -180,7 +188,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
       });
       setActiveFeedIndex(0);
     }
-  }, [todayKey, focusLevel, feedModuleFilter, state.dailySession, state.topicProgress, state.questionReviews, state.settings.dailyGoal]);
+  }, [todayKey, focusLevel, feedModuleFilter, state.dailySession, state.topicProgress, state.questionReviews]);
 
   // Guard Interview tab when disabled in settings (including after import/reset)
   useEffect(() => {
@@ -244,7 +252,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         (session.feedModuleFilter ?? null) === feedModuleFilter
           ? session.completedIds
           : [];
-      const remainingSlots = Math.max(1, prev.settings.dailyGoal - keepDone.length);
+      const remainingSlots = Math.max(1, getFeedBatchSize(feedModuleFilter) - keepDone.length);
       const freshIds = buildDailyDeck({
         topics: ALL_TOPICS,
         topicProgress: prev.topicProgress,
@@ -290,7 +298,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         topics: ALL_TOPICS,
         topicProgress: prev.topicProgress,
         questionReviews: prev.questionReviews,
-        batchSize: prev.settings.dailyGoal,
+        batchSize: getFeedBatchSize(nextMod),
         focusLevel,
         todayKey,
         pilotModuleOnly: PILOT_MODULE_ONLY,
@@ -318,7 +326,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
     setActiveFeedIndex(0);
   };
 
-  const completeOnboarding: ArchDeckContextValue['completeOnboarding'] = ({ focusLevel: chosen, dailyGoal, theme }) => {
+  const completeOnboarding: ArchDeckContextValue['completeOnboarding'] = ({ focusLevel: chosen, theme }) => {
     const baselineTrack: 'layman' | 'junior' | 'senior' =
       chosen === 'layman' || chosen === 'intern'
         ? 'layman'
@@ -330,7 +338,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
       topics: ALL_TOPICS,
       topicProgress: state.topicProgress,
       questionReviews: state.questionReviews,
-      batchSize: dailyGoal,
+      batchSize: getFeedBatchSize(feedModuleFilter),
       focusLevel: chosen,
       todayKey,
       pilotModuleOnly: PILOT_MODULE_ONLY,
@@ -344,7 +352,6 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         ...prev.settings,
         focusLevel: chosen,
         baselineTrack,
-        dailyGoal,
         theme,
         onboardingCompleted: true,
       },

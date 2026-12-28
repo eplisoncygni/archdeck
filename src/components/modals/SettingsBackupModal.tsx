@@ -150,27 +150,6 @@ export function SettingsBackupModal() {
           </div>
         </div>
 
-        {/* Daily Finite Goal */}
-        <div className="space-y-1.5">
-          <div className="text-xs font-semibold text-[var(--text-muted)]">Daily Feed Cap</div>
-          <div className="grid grid-cols-3 gap-2">
-            {([5, 7, 10] as const).map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => updateSettings({ dailyGoal: n })}
-                className={`py-2 rounded-xl border text-xs font-bold cursor-pointer ${
-                  state.settings.dailyGoal === n
-                    ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent-text)]'
-                    : 'bg-[var(--bg-subtle)] border-[var(--border)] text-[var(--text-secondary)]'
-                }`}
-              >
-                {n} cards/day
-              </button>
-            ))}
-          </div>
-        </div>
-
         {/* Interview Prep Tab Toggle */}
         <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--border-subtle)]">
           <div className="min-w-0">
