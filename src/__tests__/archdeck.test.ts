@@ -8,6 +8,7 @@ import {
 } from '../lib/learningEngine';
 import { countActiveInLast7, getLast7Days } from '../lib/consistency';
 import { defaultPersistedState } from '../lib/storage';
+import { mergePersistedStates } from '../lib/cloudSync';
 import { LEVEL_ORDER } from '../types/archdeck';
 
 describe('ArchDeck Content Integrity & De-Biasing', () => {
@@ -207,5 +208,74 @@ describe('ArchDeck Learning Engine, Streak Freeze & SM-2', () => {
       expect(q.level).toBe('layman');
       expect(ALL_TOPICS.find((t) => t.id === q.topicId)!.moduleId).toBe(2);
     }
+  });
+
+  it('merges local and remote sync states without losing mastery, dates, or SM-2 history', () => {
+    const base = defaultPersistedState();
+    const local = {
+      ...base,
+      activityLog: ['2026-12-25', '2026-12-27'],
+      topicProgress: {
+        dns: {
+          topicId: 'dns',
+          activeLevel: 'layman' as const,
+          savedForDeepRead: false,
+          levelMastery: {
+            ...createInitialTopicProgress('dns', 'layman').levelMastery,
+            layman: { streakCount: 2, coveredAngles: ['problem' as const, 'flow' as const], mastered: false },
+          },
+        },
+      },
+      questionReviews: {
+        'm2-dns-l0-p': {
+          questionId: 'm2-dns-l0-p',
+          topicId: 'dns',
+          repetitionCount: 2,
+          intervalDays: 4,
+          easinessFactor: 2.5,
+          nextReviewDate: '2026-12-31',
+          lastOutcome: 'confident-correct' as const,
+          timesSeen: 3,
+          timesMissed: 0,
+        },
+      },
+    };
+    const remote = {
+      ...base,
+      activityLog: ['2026-12-26', '2026-12-27'],
+      topicProgress: {
+        dns: {
+          topicId: 'dns',
+          activeLevel: 'intern' as const,
+          savedForDeepRead: true,
+          levelMastery: {
+            ...createInitialTopicProgress('dns', 'layman').levelMastery,
+            layman: { streakCount: 3, coveredAngles: ['failure' as const], mastered: true },
+          },
+        },
+      },
+      questionReviews: {
+        'm2-dns-l0-p': {
+          questionId: 'm2-dns-l0-p',
+          topicId: 'dns',
+          repetitionCount: 1,
+          intervalDays: 1,
+          easinessFactor: 2.3,
+          nextReviewDate: '2026-12-28',
+          lastOutcome: 'wrong' as const,
+          timesSeen: 1,
+          timesMissed: 1,
+        },
+      },
+    };
+
+    const merged = mergePersistedStates(local, remote, 1000, 2000);
+    expect(merged.activityLog).toEqual(['2026-12-25', '2026-12-26', '2026-12-27']);
+    expect(merged.topicProgress.dns.levelMastery.layman.mastered).toBe(true);
+    expect(merged.topicProgress.dns.levelMastery.layman.streakCount).toBe(3);
+    expect(merged.topicProgress.dns.levelMastery.layman.coveredAngles.sort()).toEqual(['failure', 'flow', 'problem']);
+    expect(merged.topicProgress.dns.savedForDeepRead).toBe(true);
+    // Keep higher timesSeen SM-2 entry (local: 3 vs remote: 1)
+    expect(merged.questionReviews['m2-dns-l0-p'].timesSeen).toBe(3);
   });
 });

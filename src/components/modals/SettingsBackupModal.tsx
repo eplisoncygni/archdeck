@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { X, Download, Upload, Trash2, Moon, Sun } from 'lucide-react';
+import { X, Download, Upload, Trash2, Moon, Sun, Cloud, RefreshCw } from 'lucide-react';
 import { ACTIVE_MAX_MODULE, useArchDeck } from '../../context/ArchDeckContext';
 import { ALL_TOPICS } from '../../data/content';
 import { validateImportedBackup } from '../../lib/storage';
@@ -17,9 +17,19 @@ export function SettingsBackupModal() {
     setTheme,
     importFullState,
     resetAllProgress,
+    syncConfig,
+    syncStatus,
+    syncMessage,
+    connectCloudSync,
+    disconnectCloudSync,
+    syncNow,
   } = useArchDeck();
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [workerUrl, setWorkerUrl] = useState(syncConfig?.endpoint || '');
+  const [syncEmail, setSyncEmail] = useState(syncConfig?.email || '');
+  const [syncPin, setSyncPin] = useState(syncConfig?.pin || '');
+  const [syncFormError, setSyncFormError] = useState<string | null>(null);
 
   if (!settingsOpen) return null;
 
@@ -176,6 +186,89 @@ export function SettingsBackupModal() {
               }`}
             />
           </button>
+        </div>
+
+        {/* Cloud Sync (Cloudflare Worker + KV) */}
+        <div className="space-y-2.5 pt-2 border-t border-[var(--border-subtle)]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+              <Cloud className="w-4 h-4 text-[var(--accent-text)]" /> Cloud Sync (Phone ↔ Laptop)
+            </div>
+            {syncConfig && (
+              <span className="text-xs font-semibold text-[var(--emerald-text)]">
+                {syncStatus === 'syncing' ? 'Syncing…' : syncStatus === 'offline' ? 'Offline' : 'Connected'}
+              </span>
+            )}
+          </div>
+
+          {!syncConfig ? (
+            <div className="space-y-2">
+              <input
+                type="url"
+                value={workerUrl}
+                onChange={(e) => setWorkerUrl(e.target.value)}
+                placeholder="https://archdeck-sync.<you>.workers.dev"
+                className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+              />
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="email"
+                  value={syncEmail}
+                  onChange={(e) => setSyncEmail(e.target.value)}
+                  placeholder="you@email.com"
+                  className="col-span-2 px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+                />
+                <input
+                  type="password"
+                  value={syncPin}
+                  onChange={(e) => setSyncPin(e.target.value)}
+                  placeholder="PIN (4+)"
+                  className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={syncStatus === 'syncing'}
+                onClick={() => {
+                  setSyncFormError(null);
+                  void connectCloudSync(workerUrl, syncEmail, syncPin).then((res) => {
+                    if (!res.ok) setSyncFormError(res.message);
+                  });
+                }}
+                className="w-full py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-bold cursor-pointer transition-colors disabled:opacity-60"
+              >
+                {syncStatus === 'syncing' ? 'Connecting…' : 'Connect & Sync'}
+              </button>
+              {syncFormError && <div className="text-xs text-[var(--amber-text)]">{syncFormError}</div>}
+              <p className="text-xs text-[var(--text-muted)]">
+                Optional. Uses your free Cloudflare Worker (`sync-worker/`). Raw email &amp; PIN are hashed locally.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
+              <div className="text-xs text-[var(--text-secondary)] truncate">
+                <strong className="text-[var(--text-primary)]">{syncConfig.email}</strong>
+                {syncMessage && <span className="text-[var(--text-muted)]"> · {syncMessage}</span>}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={syncStatus === 'syncing'}
+                  onClick={() => void syncNow()}
+                  className="py-2 px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-primary)] flex items-center justify-center gap-1.5 cursor-pointer hover:border-[var(--accent)] disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} /> Sync Now
+                </button>
+                <button
+                  type="button"
+                  onClick={disconnectCloudSync}
+                  className="py-2 px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--rose-text)] cursor-pointer"
+                >
+                  Disconnect
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Offline JSON Backup */}

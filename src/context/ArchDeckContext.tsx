@@ -27,6 +27,17 @@ import {
   persistState,
   requestPersistentStorage,
 } from '../lib/storage';
+import {
+  deriveSyncKey,
+  loadSyncConfig,
+  mergePersistedStates,
+  normalizeEndpoint,
+  pullFromCloud,
+  pushToCloud,
+  saveSyncConfig,
+  type CloudSyncConfig,
+  type SyncStatus,
+} from '../lib/cloudSync';
 
 export const PILOT_VERSION = 5;
 export const PILOT_MODULE_ONLY = false;
@@ -89,6 +100,14 @@ interface ArchDeckContextValue {
   openDeepDive: (topicId: string, lens?: DeepLens) => void;
   importFullState: (next: PersistedState) => void;
   resetAllProgress: () => void;
+
+  // Optional Cloud Sync (Cloudflare Worker + KV)
+  syncConfig: CloudSyncConfig | null;
+  syncStatus: SyncStatus;
+  syncMessage: string | null;
+  connectCloudSync: (endpoint: string, email: string, pin: string) => Promise<{ ok: boolean; message: string }>;
+  disconnectCloudSync: () => void;
+  syncNow: () => Promise<void>;
 }
 
 const ArchDeckContext = createContext<ArchDeckContextValue | null>(null);
@@ -130,6 +149,15 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
   const [activeVocabTerm, setActiveVocabTerm] = useState<VocabTerm | null>(null);
   const [progressOpen, setProgressOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const [syncConfig, setSyncConfig] = useState<CloudSyncConfig | null>(() => loadSyncConfig());
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const stateRef = useRef(state);
+  const localMutationRef = useRef(0);
+  const pushTimerRef = useRef<number | null>(null);
+  const autoPulledRef = useRef(false);
+  stateRef.current = state;
 
   // Sync theme to document root + meta theme-color
   useEffect(() => {
@@ -211,12 +239,124 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
   }, [activeTab, activeTopicId, deepLens]);
 
   const updateAndPersist = (updater: (prev: PersistedState) => PersistedState) => {
+    localMutationRef.current = Date.now();
     setState((prev) => {
       const next = updater(prev);
       void persistState(next);
       return next;
     });
+    if (syncConfig) {
+      if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+      pushTimerRef.current = window.setTimeout(() => {
+        void (async () => {
+          setSyncStatus('syncing');
+          const key = await deriveSyncKey(syncConfig.email, syncConfig.pin);
+          const res = await pushToCloud(syncConfig.endpoint, key, stateRef.current, localMutationRef.current);
+          if (res.status === 'ok') {
+            const updatedCfg = { ...syncConfig, lastSyncedAt: res.updatedAt ?? Date.now() };
+            saveSyncConfig(updatedCfg);
+            setSyncConfig(updatedCfg);
+            setSyncStatus('synced');
+            setSyncMessage('Synced just now');
+          } else if (res.status === 'offline') {
+            setSyncStatus('offline');
+            setSyncMessage('Offline — will sync when online');
+          } else {
+            setSyncStatus('error');
+            setSyncMessage(res.error || 'Sync failed');
+          }
+        })();
+      }, 2500);
+    }
   };
+
+  const runSyncCycle = async (cfg: CloudSyncConfig): Promise<{ ok: boolean; message: string }> => {
+    setSyncStatus('syncing');
+    setSyncMessage('Syncing...');
+    const key = await deriveSyncKey(cfg.email, cfg.pin);
+    const pulled = await pullFromCloud(cfg.endpoint, key);
+
+    if (pulled.status === 'offline') {
+      setSyncStatus('offline');
+      const msg = 'Offline — saved locally';
+      setSyncMessage(msg);
+      return { ok: false, message: msg };
+    }
+    if (pulled.status === 'error') {
+      setSyncStatus('error');
+      const msg = pulled.error || 'Could not reach sync worker';
+      setSyncMessage(msg);
+      return { ok: false, message: msg };
+    }
+
+    const now = Date.now();
+    let merged = stateRef.current;
+    if (pulled.status === 'found' && pulled.state) {
+      merged = mergePersistedStates(
+        stateRef.current,
+        pulled.state,
+        localMutationRef.current || cfg.lastSyncedAt || 0,
+        pulled.updatedAt || 0
+      );
+      setState(merged);
+      void persistState(merged);
+    }
+
+    const pushed = await pushToCloud(cfg.endpoint, key, merged, now);
+    if (pushed.status !== 'ok') {
+      setSyncStatus(pushed.status === 'offline' ? 'offline' : 'error');
+      const msg = pushed.error || 'Could not push progress';
+      setSyncMessage(msg);
+      return { ok: false, message: msg };
+    }
+
+    const updatedCfg: CloudSyncConfig = { ...cfg, lastSyncedAt: pushed.updatedAt ?? now };
+    saveSyncConfig(updatedCfg);
+    setSyncConfig(updatedCfg);
+    setSyncStatus('synced');
+    const msg = pulled.status === 'found' ? 'Merged & synced!' : 'Cloud backup created & synced!';
+    setSyncMessage(msg);
+    return { ok: true, message: msg };
+  };
+
+  const connectCloudSync = async (endpoint: string, email: string, pin: string) => {
+    const cleanEndpoint = normalizeEndpoint(endpoint);
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPin = pin.trim();
+    if (!cleanEndpoint.startsWith('https://') && !cleanEndpoint.startsWith('http://localhost')) {
+      return { ok: false, message: 'Enter a valid Worker URL (https://...)' };
+    }
+    if (!cleanEmail.includes('@')) {
+      return { ok: false, message: 'Enter a valid email address.' };
+    }
+    if (cleanPin.length < 4) {
+      return { ok: false, message: 'PIN must be at least 4 characters.' };
+    }
+    const cfg: CloudSyncConfig = { endpoint: cleanEndpoint, email: cleanEmail, pin: cleanPin, lastSyncedAt: null };
+    return runSyncCycle(cfg);
+  };
+
+  const disconnectCloudSync = () => {
+    if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+    saveSyncConfig(null);
+    setSyncConfig(null);
+    setSyncStatus('idle');
+    setSyncMessage(null);
+  };
+
+  const syncNow = async () => {
+    if (!syncConfig) return;
+    await runSyncCycle(syncConfig);
+  };
+
+  // Auto-sync once on boot when Cloud Sync is already connected
+  useEffect(() => {
+    if (syncConfig && !autoPulledRef.current) {
+      autoPulledRef.current = true;
+      void runSyncCycle(syncConfig);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncConfig]);
 
   const toggleTheme = () => {
     updateAndPersist((prev) => ({
@@ -569,6 +709,12 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         openDeepDive,
         importFullState,
         resetAllProgress,
+        syncConfig,
+        syncStatus,
+        syncMessage,
+        connectCloudSync,
+        disconnectCloudSync,
+        syncNow,
       }}
     >
       {children}

@@ -1,0 +1,9 @@
+name = "archdeck-sync"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+# 1. Run: npx wrangler kv namespace create ARCHDECK_SYNC
+# 2. Paste the returned "id" below, then run: npx wrangler deploy
+[[kv_namespaces]]
+binding = "ARCHDECK_SYNC"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
