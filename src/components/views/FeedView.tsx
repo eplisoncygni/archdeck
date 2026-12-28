@@ -47,20 +47,33 @@ export function FeedView() {
   const selectedTotal = selectedModule ? selectedModule.topics.length : activeTopics.length;
   const selectedLabel = selectedModule ? selectedModule.shortTitle : 'All Modules';
 
-  const modulePickerBar = (
-    <div className="shrink-0 px-3.5 sm:px-6 pt-2.5 pb-1.5 flex items-center justify-center sm:justify-start max-w-5xl w-full mx-auto">
-      <button
-        type="button"
-        onClick={() => setModulePickerOpen(true)}
-        aria-label={`Filter Feed module, currently ${selectedLabel}`}
-        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text-primary)] cursor-pointer transition-colors"
-      >
-        <span className="truncate max-w-[14rem]">{selectedLabel}</span>
-        <span className="text-[var(--text-muted)] tabular-nums">
-          {selectedMastered}/{selectedTotal}
-        </span>
-        <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
-      </button>
+  const renderModulePickerBar = (showCardCounter: boolean, totalCards: number, maxWidthClass: string) => (
+    <div className="shrink-0 px-4 sm:px-6 pt-3 pb-2">
+      <div className={`${maxWidthClass} mx-auto flex items-center justify-between gap-2`}>
+        <button
+          type="button"
+          onClick={() => setModulePickerOpen(true)}
+          aria-label={`Filter Feed module, currently ${selectedLabel}`}
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text-primary)] cursor-pointer transition-colors min-w-0"
+        >
+          {selectedModule && (
+            <span className="text-[var(--accent-text)] shrink-0">M{selectedModule.id}</span>
+          )}
+          <span className="truncate">
+            {selectedModule ? selectedModule.shortTitle.replace(/^\d+\.\s*/, '') : 'All Modules'}
+          </span>
+          <span className="text-[var(--text-muted)] tabular-nums shrink-0">
+            {selectedMastered}/{selectedTotal}
+          </span>
+          <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+        </button>
+
+        {showCardCounter && totalCards > 0 && (
+          <span className="text-xs font-semibold text-[var(--text-muted)] tabular-nums shrink-0">
+            Card {activeFeedIndex + 1} of {totalCards}
+          </span>
+        )}
+      </div>
     </div>
   );
 
@@ -204,7 +217,7 @@ export function FeedView() {
 
     return (
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {modulePickerBar}
+        {renderModulePickerBar(false, cardIds.length, 'max-w-[60ch]')}
         <div className="flex-1 min-h-0 overflow-y-auto arch-scroll px-4 py-8 flex items-center justify-center">
           <div className="w-full max-w-md arch-card rounded-2xl p-6 text-center space-y-5 anim-in">
             <div className="w-12 h-12 rounded-2xl bg-[var(--emerald-soft)] border border-[var(--emerald-border)] text-[var(--emerald-text)] mx-auto flex items-center justify-center">
@@ -398,7 +411,7 @@ export function FeedView() {
 
     return (
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {modulePickerBar}
+        {renderModulePickerBar(true, cardIds.length, 'max-w-[60ch]')}
         <div className="shrink-0 h-0.5 w-full bg-[var(--border-subtle)]" aria-hidden="true">
           <div
             className="h-full bg-[var(--accent)] transition-all duration-300"
@@ -408,14 +421,9 @@ export function FeedView() {
         <div className="flex-1 min-h-0 overflow-y-auto arch-scroll px-4 sm:px-6 py-4">
           <div className="max-w-[60ch] mx-auto min-h-full flex flex-col justify-between gap-6">
           {/* Upper Reading / Question Area */}
-          <div className="space-y-5 anim-in">
-            <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-muted)]">
-              <span style={{ color: lv.colorVar }}>
-                M{topic.moduleId} · {lv.short} · {cleanTitle}
-              </span>
-              <span className="tabular-nums">
-                Card {activeFeedIndex + 1} of {cardIds.length}
-              </span>
+          <div className="space-y-4 anim-in">
+            <div className="text-xs font-bold uppercase tracking-wider" style={{ color: lv.colorVar }}>
+              {cleanTitle}
             </div>
 
             {step === 1 ? (
@@ -581,14 +589,9 @@ export function FeedView() {
     : [];
 
   const contextPane = (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-muted)]">
-        <span style={{ color: lv.colorVar }}>
-          M{topic.moduleId} · {lv.short} · {cleanTitle}
-        </span>
-        <span className="tabular-nums">
-          Card {activeFeedIndex + 1}/{cardIds.length} · {question.angle}
-        </span>
+    <div className="space-y-3">
+      <div className="text-xs font-bold uppercase tracking-wider" style={{ color: lv.colorVar }}>
+        {cleanTitle} · {question.angle}
       </div>
 
       <div className="arch-card rounded-2xl p-5 space-y-4 anim-in">
@@ -899,7 +902,7 @@ export function FeedView() {
 
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-      {modulePickerBar}
+      {renderModulePickerBar(true, cardIds.length, 'max-w-5xl')}
       <div className="shrink-0 h-0.5 w-full bg-[var(--border-subtle)]" aria-hidden="true">
         <div
           className="h-full bg-[var(--accent)] transition-all duration-300"

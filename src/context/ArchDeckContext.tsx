@@ -51,6 +51,13 @@ function getFeedBatchSize(moduleFilter: number | null): number {
   return 7;
 }
 
+function getResumeFeedIndex(session: PersistedState['dailySession']): number {
+  if (!session || !session.cardIds.length) return 0;
+  const done = new Set(session.completedIds || []);
+  const firstPending = session.cardIds.findIndex((id) => !done.has(id));
+  return firstPending === -1 ? session.cardIds.length : firstPending;
+}
+
 interface ArchDeckContextValue {
   state: PersistedState;
   todayKey: string;
@@ -143,7 +150,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
   const [deepSubTab, setDeepSubTab] = useState<'reader' | 'tree' | 'lexicon'>('reader');
   const [deepZen, setDeepZen] = useState(false);
   const [activeBonusSlug, setActiveBonusSlug] = useState<string | null>(null);
-  const [activeFeedIndex, setActiveFeedIndex] = useState(0);
+  const [activeFeedIndex, setActiveFeedIndex] = useState(() => getResumeFeedIndex(state.dailySession));
   const [pendingQuizLaunch, setPendingQuizLaunch] = useState<ArchDeckContextValue['pendingQuizLaunch']>(null);
 
   const [activeVocabTerm, setActiveVocabTerm] = useState<VocabTerm | null>(null);
@@ -172,6 +179,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
       if (idbState && !hydratedRef.current) {
         hydratedRef.current = true;
         setState(idbState);
+        setActiveFeedIndex(getResumeFeedIndex(idbState.dailySession));
       }
     });
   }, []);
@@ -333,6 +341,7 @@ export function ArchDeckProvider({ children }: { children: ReactNode }) {
         pulled.updatedAt || 0
       );
       setState(merged);
+      setActiveFeedIndex(getResumeFeedIndex(merged.dailySession));
       void persistState(merged);
     }
 
