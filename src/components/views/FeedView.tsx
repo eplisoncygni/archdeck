@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, BookOpen, Check, ChevronDown, HelpCircle, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, HelpCircle, Sparkles, X, Zap } from 'lucide-react';
 import { ACTIVE_MAX_MODULE, useArchDeck } from '../../context/ArchDeckContext';
 import { ALL_TOPICS, QUESTION_MAP, TOPIC_MAP } from '../../data/content';
 import { LEVEL_LABELS, type AnswerOutcome } from '../../types/archdeck';
@@ -285,6 +285,33 @@ export function FeedView() {
   const hasPoison = !isSimpleMode && Boolean(question.poisonFollowUp);
   const cleanTitle = topic.title.split('(')[0].trim();
 
+  const feedArrowBar = (
+    <div className="pt-2 flex items-center justify-between gap-4">
+      <button
+        type="button"
+        disabled={activeFeedIndex <= 0}
+        onClick={() => setActiveFeedIndex(Math.max(0, activeFeedIndex - 1))}
+        aria-label="Previous card"
+        className="w-12 h-11 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-primary)] flex items-center justify-center transition-colors cursor-pointer hover:border-[var(--accent)] disabled:opacity-30 disabled:cursor-default disabled:hover:border-[var(--border)]"
+      >
+        <ArrowLeft className="w-5 h-5" />
+      </button>
+
+      <span className="text-xs font-semibold text-[var(--text-muted)] tabular-nums">
+        {activeFeedIndex + 1} / {cardIds.length}
+      </span>
+
+      <button
+        type="button"
+        onClick={() => setActiveFeedIndex(activeFeedIndex + 1)}
+        aria-label={activeFeedIndex + 1 >= cardIds.length ? 'Finish deck' : 'Next card'}
+        className="w-12 h-11 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-primary)] flex items-center justify-center transition-colors cursor-pointer hover:border-[var(--accent)]"
+      >
+        <ArrowRight className="w-5 h-5" />
+      </button>
+    </div>
+  );
+
   // Extract a clean intro body paragraph without trailing colons
   const introBody = (() => {
     const first = levelContent.sections[0]?.body?.trim() || '';
@@ -443,15 +470,16 @@ export function FeedView() {
                   onClick={() => setStep(2)}
                   className="w-full py-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-base font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
                 >
-                  Quick Check <ArrowRight className="w-4 h-4" />
+                  <Zap className="w-4 h-4" /> Test
                 </button>
                 <button
                   type="button"
                   onClick={() => openDeepDive(topic.id, 'levels')}
                   className="w-full py-2.5 rounded-xl text-sm font-semibold text-[var(--text-muted)] hover:text-[var(--accent-text)] flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <BookOpen className="w-4 h-4" /> Read full {lv.tag} guide
+                  <BookOpen className="w-4 h-4" /> Deep Dive
                 </button>
+                {feedArrowBar}
               </>
             ) : (
               <>
@@ -648,7 +676,7 @@ export function FeedView() {
           onClick={() => setStep(2)}
           className="w-full py-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-base font-bold flex items-center justify-center gap-2 cursor-pointer"
         >
-          Active Recall <ArrowRight className="w-4 h-4" />
+          <Zap className="w-4 h-4" /> Test
         </button>
         <div className="grid grid-cols-2 gap-2">
           <button
@@ -661,11 +689,12 @@ export function FeedView() {
           <button
             type="button"
             onClick={() => openDeepDive(topic.id, 'levels')}
-            className="py-2.5 px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-primary)] cursor-pointer"
+            className="py-2.5 px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-primary)] flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            Read {lv.tag} Guide
+            <BookOpen className="w-3.5 h-3.5" /> Deep Dive
           </button>
         </div>
+        {feedArrowBar}
       </div>
     );
   } else if (step === 2) {
@@ -833,9 +862,9 @@ export function FeedView() {
         <button
           type="button"
           onClick={() => openDeepDive(topic.id, 'levels')}
-          className="w-full py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-sm font-semibold text-[var(--text-primary)] cursor-pointer"
+          className="w-full py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-sm font-semibold text-[var(--text-primary)] flex items-center justify-center gap-1.5 cursor-pointer"
         >
-          Open {lv.tag} Guide →
+          <BookOpen className="w-4 h-4" /> Deep Dive
         </button>
       </div>
     );
