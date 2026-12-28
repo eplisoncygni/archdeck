@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, Circle, Columns2, Maximize2, Search, X } from 'lucide-react';
 import { ACTIVE_MAX_MODULE, useArchDeck } from '../../context/ArchDeckContext';
 import { ALL_TOPICS, ALL_VOCAB, TOPIC_MAP } from '../../data/content';
-import { LEVEL_LABELS, LEVEL_ORDER, type DeepLens } from '../../types/archdeck';
+import { LEVEL_LABELS, type DeepLens } from '../../types/archdeck';
 import { ArchGraphView } from '../diagrams/ArchGraphView';
 import { ConceptFigure } from '../diagrams/ConceptFigures';
 import { InlineVocabText } from '../common/InlineVocabText';
@@ -52,10 +52,9 @@ export function DeepDiveView() {
 
   const filteredLexicon = useMemo(() => {
     const q = lexQuery.trim().toLowerCase();
-    const maxIdx = LEVEL_ORDER.indexOf(focusLevel);
     const base = showAllLex
       ? ALL_VOCAB
-      : ALL_VOCAB.filter((v) => v.topicId === topic.id || LEVEL_ORDER.indexOf(v.level) <= maxIdx);
+      : ALL_VOCAB.filter((v) => v.topicId === topic.id && v.level === focusLevel);
     const list = q
       ? base.filter(
           (v) =>
@@ -217,7 +216,7 @@ export function DeepDiveView() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h1 className="text-xl font-bold text-[var(--text-primary)]">
-                  Key Words ({showAllLex ? 'All Levels' : `Up to ${lv.short}`})
+                  Key Words · {showAllLex ? 'All 398 Terms' : `${topicCleanTitle} (${lv.tag})`}
                 </h1>
                 <p className="text-sm text-[var(--text-muted)]">Tap any card for its simple analogy and why it matters.</p>
               </div>
@@ -226,7 +225,7 @@ export function DeepDiveView() {
                 onClick={() => setShowAllLex((v) => !v)}
                 className="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-secondary)] cursor-pointer"
               >
-                {showAllLex ? `Filter to ${lv.tag}` : 'Show All 398'}
+                {showAllLex ? `This Topic (${lv.tag})` : 'Show All 398'}
               </button>
             </div>
             <div className="relative">
@@ -255,6 +254,11 @@ export function DeepDiveView() {
                 </button>
               ))}
             </div>
+            {filteredLexicon.length === 0 && (
+              <p className="text-sm text-[var(--text-muted)] text-center py-8">
+                No key words match{lexQuery.trim() ? ` “${lexQuery.trim()}”` : ` ${topicCleanTitle} at ${lv.short}`}.
+              </p>
+            )}
           </div>
         </div>
       </div>
