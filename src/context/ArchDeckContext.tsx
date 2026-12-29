@@ -39,7 +39,7 @@ import {
   type SyncStatus,
 } from '../lib/cloudSync';
 
-export const PILOT_VERSION = 5;
+export const PILOT_VERSION = 6;
 export const PILOT_MODULE_ONLY = false;
 export const ACTIVE_MAX_MODULE = 8;
 

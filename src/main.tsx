@@ -13,6 +13,17 @@ if ('serviceWorker' in navigator) {
       window.location.reload();
     }
   });
+
+  const checkForUpdate = () => {
+    navigator.serviceWorker
+      .getRegistration()
+      .then((reg) => reg?.update())
+      .catch(() => {});
+  };
+  checkForUpdate();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkForUpdate();
+  });
 }
 
 createRoot(document.getElementById('root')!).render(
