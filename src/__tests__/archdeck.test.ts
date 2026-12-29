@@ -4,6 +4,7 @@ import {
   applyAnswerToTopicProgress,
   buildDailyDeck,
   createInitialTopicProgress,
+  shuffleQuestionChoices,
   updateQuestionSM2,
 } from '../lib/learningEngine';
 import { countActiveInLast7, getLast7Days } from '../lib/consistency';
@@ -277,5 +278,22 @@ describe('ArchDeck Learning Engine, Streak Freeze & SM-2', () => {
     expect(merged.topicProgress.dns.savedForDeepRead).toBe(true);
     // Keep higher timesSeen SM-2 entry (local: 3 vs remote: 1)
     expect(merged.questionReviews['m2-dns-l0-p'].timesSeen).toBe(3);
+  });
+
+  it('schedules 3d then 7d on confident-correct SM-2 and preserves correct answer when shuffling options', () => {
+    const first = updateQuestionSM2(undefined, sampleQ, 'confident-correct', '2026-12-29');
+    expect(first.intervalDays).toBe(3);
+    expect(first.nextReviewDate).toBe('2027-01-01');
+
+    const second = updateQuestionSM2(first, sampleQ, 'confident-correct', '2027-01-01');
+    expect(second.intervalDays).toBe(7);
+    expect(second.nextReviewDate).toBe('2027-01-08');
+
+    const expectedText = sampleQ.options[sampleQ.correctIndex];
+    for (let i = 0; i < 10; i++) {
+      const shuffled = shuffleQuestionChoices(sampleQ);
+      expect(shuffled.options.length).toBe(sampleQ.options.length);
+      expect(shuffled.options[shuffled.correctIndex]).toBe(expectedText);
+    }
   });
 });

@@ -85,8 +85,8 @@ export function updateQuestionSM2(
 
   if (outcome === 'confident-correct') {
     repetitionCount += 1;
-    if (repetitionCount === 1) intervalDays = 1;
-    else if (repetitionCount === 2) intervalDays = 4;
+    if (repetitionCount === 1) intervalDays = 3;
+    else if (repetitionCount === 2) intervalDays = 7;
     else intervalDays = Math.max(2, Math.round(intervalDays * ef));
   } else if (outcome === 'lucky-guess' || outcome === 'partial-poison-miss') {
     // Freeze growth: schedule review tomorrow without wiping repetition history badly
@@ -160,6 +160,24 @@ export function applyAnswerToTopicProgress(
   }
 
   return { progress: base, promotedTo, streakDelta };
+}
+
+/**
+ * Shuffles a question's answer choices using Fisher-Yates while keeping correctIndex accurate.
+ */
+export function shuffleQuestionChoices(q: Question): Question {
+  if (q.kind === 'tap-bottleneck' || q.options.length < 2) return q;
+  const indexed = q.options.map((text, idx) => ({ text, isCorrect: idx === q.correctIndex }));
+  for (let i = indexed.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [indexed[i], indexed[j]] = [indexed[j], indexed[i]];
+  }
+  const newCorrect = indexed.findIndex((item) => item.isCorrect);
+  return {
+    ...q,
+    options: indexed.map((item) => item.text),
+    correctIndex: newCorrect >= 0 ? newCorrect : q.correctIndex,
+  };
 }
 
 /**

@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, Flame, HelpCircle, Timer, Zap } from 'lucide-rea
 import { ACTIVE_MAX_MODULE, useArchDeck } from '../../context/ArchDeckContext';
 import { ALL_TOPICS, TOPIC_MAP } from '../../data/content';
 import { SIBLING_CONTRAST_DRILLS } from '../../data/interviewLab';
-import { getDueReviewQuestions } from '../../lib/learningEngine';
+import { getDueReviewQuestions, shuffleQuestionChoices } from '../../lib/learningEngine';
 import { LEVEL_LABELS, type Question } from '../../types/archdeck';
 
 type QuizMode = 'blitz' | 'gate' | 'lightning' | 'rapid' | 'contrast';
@@ -56,7 +56,7 @@ export function QuizView() {
 
     if (nextMode === 'blitz') {
       const due = getDueReviewQuestions(levelPool, state.questionReviews, todayKey);
-      questions = due.length > 0 ? due : levelPool.slice(0, 6);
+      questions = due.length > 0 ? due.slice(0, 10) : levelPool.slice(0, 6);
     } else if (nextMode === 'gate') {
       const t = TOPIC_MAP[tId] || ALL_TOPICS[0];
       questions = t.questions.filter((q) => q.level === focusLevel && q.kind !== 'tap-bottleneck');
@@ -78,6 +78,9 @@ export function QuizView() {
     } else {
       questions = [...levelPool].sort(() => Math.random() - 0.5).slice(0, nextMode === 'rapid' ? 12 : 8);
     }
+
+    // Randomize option positions on every quiz run so repeat reviews test real recall
+    questions = questions.map(shuffleQuestionChoices);
 
     setMode(nextMode);
     setDeck(questions);
@@ -162,9 +165,11 @@ export function QuizView() {
         title: `${lv.tag} Weak-Spot Review`,
         badge: dueCount > 0 ? `${dueCount} due` : 'All clear ✓',
         desc:
-          dueCount > 0
-            ? `Focus here first — replays missed or due ${lv.short} questions.`
-            : `No missed questions due — jump into Mixed Round or Rapid Fire.`,
+          dueCount > 10
+            ? `10 per sprint — missed questions first, then oldest due.`
+            : dueCount > 0
+              ? `Focus here first — replays missed or due ${lv.short} questions.`
+              : `No missed questions due — jump into Mixed Round or Rapid Fire.`,
         color: dueCount > 0 ? 'var(--amber-text)' : 'var(--emerald-text)',
         disabled: dueCount === 0,
         cardClass:
@@ -288,13 +293,25 @@ export function QuizView() {
             </p>
           )}
           <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => startMode(mode)}
-              className="flex-1 py-3 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] text-sm font-semibold text-[var(--text-primary)] cursor-pointer hover:border-[var(--accent)] transition-colors"
-            >
-              Run Again
-            </button>
+            {mode === 'blitz' ? (
+              dueCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => startMode('blitz')}
+                  className="flex-1 py-3 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] text-sm font-semibold text-[var(--text-primary)] cursor-pointer hover:border-[var(--accent)] transition-colors"
+                >
+                  +{Math.min(10, dueCount)} More ({dueCount} left)
+                </button>
+              )
+            ) : (
+              <button
+                type="button"
+                onClick={() => startMode(mode)}
+                className="flex-1 py-3 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] text-sm font-semibold text-[var(--text-primary)] cursor-pointer hover:border-[var(--accent)] transition-colors"
+              >
+                Run Again
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
