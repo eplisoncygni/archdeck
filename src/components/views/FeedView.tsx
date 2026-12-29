@@ -26,6 +26,7 @@ export function FeedView() {
   } = useArchDeck();
 
   const [modulePickerOpen, setModulePickerOpen] = useState(false);
+  const [expandedModules, setExpandedModules] = useState<number[]>([]);
 
   const activeTopics = useMemo(() => ALL_TOPICS.filter((t) => t.moduleId <= ACTIVE_MAX_MODULE), []);
   const activeModules = useMemo(() => {
@@ -72,7 +73,10 @@ export function FeedView() {
         <div className={`${maxWidthClass} mx-auto flex items-center justify-between gap-2`}>
           <button
             type="button"
-            onClick={() => setModulePickerOpen(true)}
+            onClick={() => {
+              setExpandedModules([topic?.moduleId ?? feedModuleFilter ?? 1]);
+              setModulePickerOpen(true);
+            }}
             aria-label={topicClean ? `Switch topic, currently ${topicClean}` : `Filter Feed module, currently ${selectedLabel}`}
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--text-primary)] cursor-pointer transition-colors min-w-0"
           >
@@ -114,6 +118,9 @@ export function FeedView() {
     );
   };
 
+  const allModulesExpanded =
+    activeModules.length > 0 && expandedModules.length === activeModules.length;
+
   const modulePickerSheet = modulePickerOpen ? (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-[var(--backdrop)]"
@@ -134,14 +141,25 @@ export function FeedView() {
               Strictly at {LEVEL_LABELS[focusLevel].short} across all {ACTIVE_MAX_MODULE} modules.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setModulePickerOpen(false)}
-            className="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] cursor-pointer"
-            aria-label="Close topic picker"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                setExpandedModules(allModulesExpanded ? [] : activeModules.map((m) => m.id))
+              }
+              className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer transition-colors"
+            >
+              {allModulesExpanded ? 'Collapse all' : 'Expand all'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setModulePickerOpen(false)}
+              className="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] cursor-pointer"
+              aria-label="Close topic picker"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         <button
@@ -162,53 +180,86 @@ export function FeedView() {
           </span>
         </button>
 
-        <div className="space-y-4">
-          {activeModules.map((mod) => (
-            <div key={mod.id} className="space-y-1.5">
-              <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] px-1">
-                {mod.title}
-              </div>
-              <div className="space-y-1.5">
-                {mod.topics.map((t) => {
-                  const st = getTopicProgress(t.id).levelMastery[focusLevel];
-                  const isActive = topic?.id === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => {
-                        jumpToFeedTopic(t.id);
-                        setModulePickerOpen(false);
-                      }}
-                      className={`w-full text-left px-3.5 py-2.5 rounded-xl border cursor-pointer transition-colors flex items-center justify-between gap-3 ${
-                        isActive
-                          ? 'bg-[var(--accent-soft)] border-[var(--accent)]'
-                          : 'bg-[var(--bg-subtle)] border-[var(--border-subtle)] hover:border-[var(--accent)]'
+        <div className="space-y-2.5">
+          {activeModules.map((mod) => {
+            const modDone = mod.topics.filter((t) => getTopicProgress(t.id).levelMastery[focusLevel].mastered).length;
+            const modAllDone = modDone === mod.topics.length && mod.topics.length > 0;
+            const isExpanded = expandedModules.includes(mod.id);
+            return (
+              <div key={mod.id} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={isExpanded}
+                  onClick={() =>
+                    setExpandedModules((cur) =>
+                      cur.includes(mod.id) ? cur.filter((id) => id !== mod.id) : [...cur, mod.id]
+                    )
+                  }
+                  className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-[var(--bg-card)] transition-colors"
+                >
+                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] truncate">
+                    {mod.title}
+                  </span>
+                  <span className="flex items-center gap-2 shrink-0">
+                    <span
+                      className={`text-xs font-bold tabular-nums ${
+                        modAllDone ? 'text-[var(--emerald-text)]' : 'text-[var(--text-muted)]'
                       }`}
                     >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        {st.mastered ? (
-                          <CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--emerald-text)]" />
-                        ) : st.streakCount > 0 ? (
-                          <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-[var(--bg-card)] text-[var(--accent-text)] text-xs font-bold tabular-nums leading-none">
-                            {st.streakCount}/3
+                      {modDone}/{mod.topics.length}
+                    </span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-[var(--text-muted)] transition-transform ${
+                        isExpanded ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </span>
+                </button>
+
+                {isExpanded && (
+                  <div className="px-2.5 pb-2.5 pt-1 space-y-1.5 border-t border-[var(--border-subtle)]">
+                    {mod.topics.map((t) => {
+                      const st = getTopicProgress(t.id).levelMastery[focusLevel];
+                      const isActive = topic?.id === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => {
+                            jumpToFeedTopic(t.id);
+                            setModulePickerOpen(false);
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg border cursor-pointer transition-colors flex items-center justify-between gap-3 ${
+                            isActive
+                              ? 'bg-[var(--accent-soft)] border-[var(--accent)]'
+                              : 'bg-[var(--bg-card)] border-[var(--border-subtle)] hover:border-[var(--accent)]'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            {st.mastered ? (
+                              <CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--emerald-text)]" />
+                            ) : st.streakCount > 0 ? (
+                              <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-[var(--bg-subtle)] text-[var(--accent-text)] text-xs font-bold tabular-nums leading-none">
+                                {st.streakCount}/3
+                              </span>
+                            ) : (
+                              <Circle className="w-4 h-4 shrink-0 text-[var(--text-muted)] opacity-50" />
+                            )}
+                            <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                              {t.title.split('(')[0].trim()}
+                            </span>
                           </span>
-                        ) : (
-                          <Circle className="w-4 h-4 shrink-0 text-[var(--text-muted)] opacity-50" />
-                        )}
-                        <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
-                          {t.title.split('(')[0].trim()}
-                        </span>
-                      </span>
-                      {isActive && (
-                        <span className="text-xs font-bold text-[var(--accent-text)] shrink-0">Current</span>
-                      )}
-                    </button>
-                  );
-                })}
+                          {isActive && (
+                            <span className="text-xs font-bold text-[var(--accent-text)] shrink-0">Current</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>
